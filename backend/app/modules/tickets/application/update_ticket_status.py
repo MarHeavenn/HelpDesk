@@ -115,7 +115,7 @@ def update_ticket_status(
         # `Resuelto` -> `Cerrado` conserva la resolucion original; el
         # primer paso a un estado resuelto fija el instante y congela el
         # objetivo vigente en ese momento (RF-46, HU-14 RF-76).
-        if ticket.resolved_at is None:
+        if previous_status not in RESOLVED_STATUSES and ticket.resolved_at is None:
             ticket.resolved_at = changed_at
             ticket.resolved_target_minutes = _resolved_target_minutes(
                 ticket, changed_at
@@ -152,3 +152,39 @@ def update_ticket_status(
             new_value=new_status,
         )
     return ticket
+
+
+def set_persistent_ticket_status(
+    *, ticket_id: str, status: object, actor_id: str, actor_role: str,
+    actor_company_id: str | None, now: datetime | None = None,
+    notify: Callable[..., object] | None = None,
+    persist_notifications: Callable[..., object] | None = None,
+) -> Ticket:
+    """Cambia el estado e historial atómicamente y notifica tras el commit."""
+    from app.modules.tickets.application.get_modifiable_ticket import get_modifiable_ticket
+    from app.modules.tickets.application.persistent_ticket_support import (
+        LockedTicketRepository, TransactionModificationLog,
+    )
+    from app.modules.tickets.infrastructure.ticket_repository import InMemoryTicketRepository
+    from app.modules.tickets.infrastructure.ticket_transaction import ticket_transaction
+
+    events = []
+    with ticket_transaction(ticket_id) as (locked, conn):
+        ticket = get_modifiable_ticket(
+            ticket_id=ticket_id, actor_role=actor_role, actor_id=actor_id,
+            actor_company_id=actor_company_id, tickets=LockedTicketRepository(locked),
+        )
+        previous = ticket.status
+        updated = update_ticket_status(
+            ticket, status, actor_id, TransactionModificationLog(conn), now,
+            notify=lambda **event: events.append(event),
+        )
+        if updated.status != previous:
+            InMemoryTicketRepository().save_status(updated, conn)
+        if persist_notifications is not None:
+            for event in events:
+                persist_notifications(conn, **event)
+    if notify is not None:
+        for event in events:
+            notify(**event)
+    return updated

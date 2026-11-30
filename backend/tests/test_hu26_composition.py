@@ -50,8 +50,9 @@ OWNED_TABLES = {
         "identity_invitation_accounts",
         "identity_active_admin_guard",
     },
-    "tickets": {"tickets", "ticket_comments"},
-    "sla": {"sla_policies", "ticket_sla"},
+    "tickets": {"tickets", "ticket_comments", "ticket_assignments", "ticket_modifications",
+                "ticket_notifications"},
+    "sla": {"sla_policies", "ticket_sla", "sla_global_policy"},
     "assignment": set(),
 }
 

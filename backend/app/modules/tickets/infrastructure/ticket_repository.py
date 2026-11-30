@@ -66,6 +66,51 @@ class InMemoryTicketRepository:
                 ),
             )
 
+    def find_by_id_for_update(self, ticket_id: str, conn) -> Ticket | None:
+        """Relee y bloquea la fila en la transacción propiedad del llamador."""
+        if not isinstance(ticket_id, str):
+            return None
+        try:
+            canonical_id = str(UUID(ticket_id))
+        except ValueError:
+            return None
+        if conn.info.transaction_status == TransactionStatus.IDLE:
+            conn.execute("BEGIN")
+        row = conn.execute(
+            """
+            SELECT id::text AS id, company_id::text AS company_id,
+                   requester_id::text AS requester_id,
+                   assignee_id::text AS assignee_id, title, description,
+                   created_at, priority, status, assignee_name,
+                   resolved_at, resolved_target_minutes
+            FROM tickets WHERE id = %s FOR UPDATE
+            """,
+            (canonical_id,),
+        ).fetchone()
+        return Ticket(**row) if row is not None else None
+
+    def save_priority(self, ticket: Ticket, conn) -> None:
+        """Guarda únicamente la prioridad y el objetivo congelado del ticket."""
+        conn.execute(
+            "UPDATE tickets SET priority=%s, resolved_target_minutes=%s WHERE id=%s",
+            (ticket.priority, ticket.resolved_target_minutes, ticket.id),
+        )
+
+    def save_assignment(self, ticket: Ticket, conn) -> None:
+        """Guarda la asignación bajo el bloqueo existente."""
+        conn.execute(
+            "UPDATE tickets SET assignee_id=%s, assignee_name=%s WHERE id=%s",
+            (ticket.assignee_id, ticket.assignee_name, ticket.id),
+        )
+
+    def save_status(self, ticket: Ticket, conn) -> None:
+        """Guarda solo estado y datos de resolución bajo el bloqueo existente."""
+        conn.execute(
+            """UPDATE tickets SET status=%s, resolved_at=%s,
+               resolved_target_minutes=%s WHERE id=%s""",
+            (ticket.status, ticket.resolved_at, ticket.resolved_target_minutes, ticket.id),
+        )
+
     def find_by_id(self, ticket_id: str) -> Ticket | None:
         """Relee la fila propia sin caché; memoria solo por seam explícito.
 

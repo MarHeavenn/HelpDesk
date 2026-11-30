@@ -100,3 +100,39 @@ def set_ticket_priority(
         )
     )
     return ticket
+
+
+def set_persistent_ticket_priority(
+    *, ticket_id: str, priority: object, actor_id: str,
+    actor_role: str, actor_company_id: str | None, now: datetime | None = None,
+) -> Ticket:
+    """Revalida bajo bloqueo y confirma prioridad e historial en una transacción."""
+    from app.modules.tickets.application.get_modifiable_ticket import get_modifiable_ticket
+    from app.modules.tickets.infrastructure.ticket_repository import InMemoryTicketRepository
+    from app.modules.tickets.infrastructure.ticket_transaction import ticket_transaction
+
+    class LockedRepository:
+        def __init__(self, ticket):
+            self.ticket = ticket
+
+        def find_by_id(self, _ticket_id):
+            return self.ticket
+
+    class BoundModifications:
+        def __init__(self, conn):
+            self.conn = conn
+
+        def add(self, modification):
+            InMemoryTicketModificationLog().add(modification, self.conn)
+
+    with ticket_transaction(ticket_id) as (locked, conn):
+        ticket = get_modifiable_ticket(
+            ticket_id=ticket_id, actor_role=actor_role,
+            actor_company_id=actor_company_id, actor_id=actor_id,
+            tickets=LockedRepository(locked),
+        )
+        previous = ticket.priority
+        updated = set_ticket_priority(ticket, priority, actor_id, BoundModifications(conn), now)
+        if updated.priority != previous:
+            InMemoryTicketRepository().save_priority(updated, conn)
+    return updated

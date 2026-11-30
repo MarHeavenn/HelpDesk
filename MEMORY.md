@@ -1,6 +1,127 @@
 # Memoria del proyecto
+- Recorrido navegador contra Compose aislado `helpdeskverify1129`: cliente
+  creó ticket, admin asignó, técnico fijó prioridad, comentó, progresó,
+  resolvió y cerró; cliente vio estado/comentario y marcó aviso leído.
+  SQL confirmó Cerrado/Alta/asignado, 1 comentario y 5 avisos. Defecto:
+  al cambiar técnico→cliente, la pantalla mostró brevemente notificaciones
+  cacheadas de la sesión anterior hasta completar la nueva consulta; corregir
+  aislamiento de caché antes de entregar. Web healthcheck sigue unhealthy;
+  no se ha probado reinicio ni cerrado revisión independiente.
+- D.3 implementada: `HELPDESK_DEMO=1` activa semilla; arranque normal sin ella,
+  contraseñas demo sin valores por defecto. SQL demo/arranque 11 aprobadas.
+  Compose aislado `helpdeskverify1129` construyó y db/API sanas; migraciones
+  001–013 solo en volumen nuevo, login empresarial y 4 tickets correctos.
+  Web HTTP 200 pero healthcheck localhost falla; Compose exit 1. Corregirlo
+  requiere cambiar spec (lo declara fuera de alcance); reinicio y E pendientes.
+  Proyecto/volumen de prueba conservados; npm reportó 15 vulnerabilidades.
+- D.2 implementada: migración 013 y semilla de tickets demo con identidad
+  explícita, empresa y lote transaccional; proceso nuevo preserva progreso.
+  SQL demo 8 aprobadas, sin migrar public. D.3 integración de arranque, E y
+  revisión B.IV siguen pendientes; la demo aún no está lista.
+- Usuario autorizó reabrir Docker Desktop e iniciar `infra-db-1`; volumen intacto.
+  D.1 implementada en `backend/scripts/seed_demo_identity.py`, aún sin conexión
+  al arranque. Pruebas SQL/composición 13 aprobadas; memoria 21/2 omitidas.
+  D.2–3, E y revisión B.IV pendientes; no aplicar migraciones a public.
+- Solicitud actual: completar demo universitaria; usuario aprobó D–E. Seed
+  actual crea tickets sin empresa y Compose incluye contraseñas predeterminadas.
+  Revisión independiente B.IV interrumpida por límite de uso; no aprobada.
+  No migrar public ni tocar volúmenes existentes.
+- C.4 completada en pruebas aisladas: ticket, historial y avisos SQL comparten
+  transacción en asignación/estado/reapertura; HTTP/proceso nuevo verificados.
+  SQL HU-26 repetida 469 aprobadas; 13 focalizadas posteriores aprobadas; memoria
+  2019/455 omitidas. Primera SQL 468/1 por Windows 10048, repetición verde.
+  Migraciones 009–012 no aplicadas a public; B.IV revisión y demo/Compose pendientes.
+- C.3 verificada: deduplicación SQL atómica de alertas entre conexiones y
+  proceso nuevo, HTTP concurrente, aislamiento y fallo de commit; 9 pruebas
+  SQL focalizadas aprobadas. C.4 sigue pendiente: avisos de cambios de tickets
+  se publican después del commit en transacción separada; un fallo puede dejar
+  ticket confirmado sin aviso. No declarar bloque completo ni desplegar.
+- C.2 implementada: notificaciones y lecturas SQL con 012, destinatario,
+  idempotencia y rollback; HTTP/proceso nuevo verificados. SQL focalizado 32,
+  memoria 62 aprobadas. C.3–4 (deduplicación y publicación integrada) siguen
+  pendientes; 012 no aplicada a public. No declarar despliegue listo.
+- Hallazgos B.IV corregidos y pendientes de nueva revisión: cierre de ticket
+  legado conserva resolución desconocida y objetivo previo; escaneo incluye
+  tablas nuevas; proceso nuevo comprueba detalle/listado/comentarios/historial,
+  métricas, objetivo y reapertura. Focalizadas SQL 34 aprobadas. No cerrar B.IV
+  sin nueva QA; notificaciones C.2–4 siguen pendientes.
+- C.1: configuración SLA SQL implementada con 011 para ámbito global y
+  tabla empresarial existente; 6 SQL focalizadas, 139 memoria y suite
+  HU-26 SQL 454 aprobadas (antes de la última prueba añadida). 011 no aplicada
+  a public. Notificaciones C.2–4 pendientes.
+- QA independiente B.IV: NO APROBADO. Cerrar un ticket legado Resuelto con
+  fecha ausente inventa fecha/objetivo; también faltan tablas de asignaciones y
+  modificaciones en escaneo de fronteras y cobertura HTTP de ciclo completo en
+  proceso nuevo. Revisora verificó 449 SQL, 2019/435 memoria, nueve huellas
+  public intactas y cero esquemas residuales; corregir antes de cerrar B.
+- Usuario solicitó B.IV completo y después C (SLA/notificaciones), demo y
+  Compose. Revisión independiente B.IV en curso. Prueba HU-26 SQL 449/0,
+  huellas de nueve tablas public iguales; puerta de residuos exit 1 porque
+  había un esquema `hu26_test_*` activo durante revisión paralela. No borrarlo:
+  confirmar procedencia y ausencia al finalizar. Plan C registrado; no iniciado.
+- Petición actual: preparar una demo universitaria desplegable, trabajando por
+  bloques completos y con comunicaciones compactas; usuario aprobó B.IV.1–4.
+  No migrar base activa, reiniciar ni desplegar sin autorización específica.
+- B.IV.1–2 verificadas: SQL HTTP ciclo de vida/listados/métricas y fronteras;
+  focalizada 15 aprobadas. Frontend offline 461/43, lint y build correctos.
+  B.IV.3–4 pendientes de huellas/residuos y revisión independiente; C–E
+  pendientes. No presentar como despliegue ni integración frontend/API viva.
+- B.III.6 completa en esquema aislado: proceso nuevo consulta historial HTTP
+  SQL, roles/empresa verificados; HU-26 SQL 448 aprobadas y suite en memoria
+  2019 aprobadas/434 omitidas. Legado operativo no caracterizado: empates de
+  comentarios antiguos no tienen orden conocido. B.IV y C–E siguen pendientes;
+  no aplicar 009/010 ni declarar despliegue listo.
+- B.III.5 completa: alta SQL revalida empresa, rol, asignación y estado bajo
+  bloqueo. HTTP con sesiones reales prueba permisos, cambios antes del bloqueo
+  y rollback al fallar commit; SQL focalizado 22 y memoria 37 aprobadas.
+  B.III.6 y B.IV/C–E pendientes; no aplicar 009/010 ni desplegar.
+- B.III.4 completa: repositorio SQL de comentarios, transacción externa y
+  preservación del legado; SQL focalizado 21 y memoria 40 aprobadas.
+  Empates heredados no tienen orden histórico conocido. Alta aún sin
+  revalidación bajo bloqueo (B.III.5); no desplegar ni aplicar 009/010.
+- B.III.3 completa: asignación SQL bajo bloqueo, registro atómico y aviso tras
+  commit. HTTP con sesiones reales verificó roles, reasignación, no-op
+  concurrente, cierre y fallo de commit. SQL focalizado 38 aprobadas;
+  regresión de asignación en memoria 111 aprobadas. B.III.4–6 y B.IV/C–E
+  siguen pendientes; no aplicar 009/010 a la base operativa ni desplegar.
 ## Estado actual
 - HU-01..HU-14, HU-19, HU-21..HU-24 integradas en `develop`; HU-15 implementada y HU-16 en cierre de validación.
+- HU-22 revisada en `feature/conexion-completa`: alta y modal de detalle ya
+  implementados; 47 pruebas focalizadas, lint y build aprobados. T6 sigue
+  abierta: no se repitieron suite frontend completa ni smoke manual actual.
+- HU-23 ya implementada; revisión focalizada actual: frontend 170 pruebas y
+  backend 56 pruebas en memoria aprobadas. No se repitió smoke ni suite completa.
+- Solicitud actual: completar persistencia PostgreSQL y corregir arranque
+  Compose/semilla multitenant. Diagnóstico inicial: HU-26 A y B.I ya validados;
+  B.II–IV y C–E pendientes; `seed_sla_demo_tickets` crea tickets sin empresa.
+  Usuario autorizó crear datos de prueba locales; se preservarán las cuentas
+  ajenas y no se borrarán datos. Usuario aprobó el detalle B.II y continuar.
+  B.II.1 completa: nueva 009 y adaptador de modificaciones, sin migrar base
+  operativa. SQL aislado 5 aprobadas y conjunto tickets SQL 75 aprobadas;
+  regresión memoria previa 2019 aprobadas/388 omitidas. Falta coordinación
+  atómica B.II.2–5 y siguientes bloques; no desplegar estado parcial.
+- B.II.2 completa: lectura SQL `FOR UPDATE`, conexión propia/externa y callback
+  post-commit; 12 pruebas SQL aprobadas, 72 SQL focalizadas acumuladas y
+  regresión memoria 2019 aprobadas/397 omitidas. Sigue sin conexión HTTP:
+  B.II.3–5 y B.III–E pendientes; no desplegar estado parcial.
+- B.II.3 implementada en caso de uso aislado: prioridad y registro atómicos,
+  con revalidación bajo bloqueo; SQL focalizado 76 aprobadas, regresión memoria
+  2019 aprobadas/401 omitidas. Router, B.II.4–5 y B.III–E siguen pendientes.
+- B.II.4 implementada en casos de uso aislados: ciclo de estado/resolución/
+  reapertura con registro atómico y avisos posteriores al commit; SQL 79
+  aprobadas, memoria 2019 aprobadas/404 omitidas. Router y B.III–E pendientes.
+- B.II.5 completa en su alcance: router usa casos SQL para prioridad/estado/
+  reapertura. HTTP con sesión real prueba roles, empresa, carrera y rollback
+  sin aviso; SQL HU-26 422 aprobadas, memoria 2019/408 omitidas. B.III–E y
+  la migración operativa siguen pendientes; no desplegar.
+- B.III: usuario aprobó seis tareas. B.III.1 implementada: migración 010
+  preserva comentarios existentes sin inventar orden; SQL HU-26 425 aprobadas,
+  memoria 2019/411 omitidas. No se aplicó a base operativa. B.III.2–6,
+  B.IV y C–E siguen pendientes; no desplegar.
+- B.III.2 implementada: registro de asignaciones SQL con orden, rollback,
+  seam explícito y sin borrado SQL. Pruebas focalizadas 32 aprobadas;
+  regresión memoria 2019/417 omitidas. Falta B.III.3–6 y B.IV/C–E;
+  no desplegar ni aplicar migraciones a `public` todavía.
 - HU-26/CI/CD integradas: Docker/nginx, Actions/GHCR, Render demo 20 días; PostgreSQL free 30 días (crear al inicio). CI `45263461824` verde.
 - Rama `feature/HU-18-support-management-metrics`, desde `develop` `0263108` (2026-11-25); cambios locales preservados.
 - Usuario autorizó entregar HU-18 + HU-26 A/B.I juntos; commit `e3b1648` subido.

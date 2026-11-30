@@ -110,3 +110,41 @@ def assign_ticket(
             new_value=technician.name,
         )
     return ticket
+
+
+def assign_persistent_ticket(
+    *, ticket_id: str, technician_id: object, actor_id: str, actor_role: str,
+    actor_company_id: str | None, resolve_technician, now: datetime | None = None,
+    notify: Callable[..., object] | None = None,
+    persist_notifications: Callable[..., object] | None = None,
+) -> Ticket:
+    """Revalida bajo bloqueo y confirma ticket e historial conjuntamente."""
+    from app.modules.tickets.application.get_assignable_ticket import get_assignable_ticket
+    from app.modules.tickets.application.persistent_ticket_support import LockedTicketRepository
+    from app.modules.tickets.infrastructure.ticket_repository import InMemoryTicketRepository
+    from app.modules.tickets.infrastructure.ticket_transaction import ticket_transaction
+
+    events = []
+    with ticket_transaction(ticket_id) as (locked, conn):
+        ticket = get_assignable_ticket(
+            ticket_id, actor_role, LockedTicketRepository(locked), actor_company_id,
+        )
+
+        class TransactionAssignmentLog:
+            def add(self, record):
+                InMemoryAssignmentLog().add(record, conn)
+
+        previous = ticket.assignee_id
+        updated = assign_ticket(
+            ticket, technician_id, actor_id, resolve_technician,
+            TransactionAssignmentLog(), now, lambda **event: events.append(event),
+        )
+        if updated.assignee_id != previous:
+            InMemoryTicketRepository().save_assignment(updated, conn)
+        if persist_notifications is not None:
+            for event in events:
+                persist_notifications(conn, **event)
+    if notify is not None:
+        for event in events:
+            notify(**event)
+    return updated

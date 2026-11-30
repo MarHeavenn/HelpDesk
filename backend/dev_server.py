@@ -112,6 +112,16 @@ def _resolve_password(env_name: str) -> tuple[str, bool]:
     return secrets.token_urlsafe(12), True
 
 
+def should_seed_demo_tickets() -> bool:
+    """Los tickets demo solo existen en el modo en memoria (RF-168).
+
+    En Compose hay PostgreSQL y `tickets.company_id` es obligatorio, mientras
+    que las credenciales demo no tienen empresa: intentar sembrarlos detiene
+    el arranque de la API antes de poder servir `/health`.
+    """
+    return not (os.getenv("DATABASE_URL") or os.getenv("POSTGRES_PASSWORD"))
+
+
 def seed_demo_users(
     users: InMemoryUserRepository,
     *,
@@ -287,14 +297,16 @@ def main() -> None:
             email=client_email,
             password=client_password,
         )
-        seed_sla_demo_tickets(
-            requester_id=client.id,
-            administrator_id=seeded["administrador"].id,
-            technician_id=seeded["tecnico"].id,
-            technician_name=seeded["tecnico"].name,
-            tickets=get_ticket_repository(),
-            assignments=get_assignment_log(),
-        )
+        demo_tickets_seeded = should_seed_demo_tickets()
+        if demo_tickets_seeded:
+            seed_sla_demo_tickets(
+                requester_id=client.id,
+                administrator_id=seeded["administrador"].id,
+                technician_id=seeded["tecnico"].id,
+                technician_name=seeded["tecnico"].name,
+                tickets=get_ticket_repository(),
+                assignments=get_assignment_log(),
+            )
     except (EmailAlreadyExistsError, RegistrationValidationError) as exc:
         raise SystemExit(
             f"Error al crear los datos de desarrollo: {exc}"
@@ -335,11 +347,14 @@ def main() -> None:
         client,
     )
     print("")
-    print("Tickets demo de SLA: uno en riesgo, uno incumplido, uno en")
-    print("tiempo y uno resuelto. Entra en Notificaciones como")
-    print("administrador o tecnico para ver las alertas.")
-    print("")
-    print("Datos en memoria: se pierden al detener el servidor.")
+    if demo_tickets_seeded:
+        print("Tickets demo de SLA: uno en riesgo, uno incumplido, uno en")
+        print("tiempo y uno resuelto. Entra en Notificaciones como")
+        print("administrador o tecnico para ver las alertas.")
+        print("")
+        print("Datos en memoria: se pierden al detener el servidor.")
+    else:
+        print("PostgreSQL configurado: no se siembran tickets demo sin empresa.")
     print("Pulsa Ctrl+C para detenerlo.")
     print("")
 

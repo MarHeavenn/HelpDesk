@@ -1,26 +1,17 @@
 import { BrowserRouter } from 'react-router-dom'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 import { AuthProvider } from '@/context/AuthContext'
+import SessionQueryClientProvider from '@/context/SessionQueryClientProvider'
 import AppRoutes from '@/routes'
-
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      refetchOnWindowFocus: false,
-      retry: false,
-    },
-  },
-})
 
 export default function App() {
   return (
-    <QueryClientProvider client={queryClient}>
+    <BrowserRouter>
       <AuthProvider>
-        <BrowserRouter>
+        <SessionQueryClientProvider>
           <AppRoutes />
-        </BrowserRouter>
+        </SessionQueryClientProvider>
       </AuthProvider>
-    </QueryClientProvider>
+    </BrowserRouter>
   )
 }

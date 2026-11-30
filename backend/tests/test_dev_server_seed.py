@@ -24,7 +24,21 @@ from dev_server import (
     SLA_DEMO_TICKETS,
     seed_sla_demo_client,
     seed_sla_demo_tickets,
+    should_seed_demo_tickets,
 )
+
+
+def test_demo_tickets_are_seeded_only_for_in_memory_startup(monkeypatch):
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.delenv("POSTGRES_PASSWORD", raising=False)
+    assert should_seed_demo_tickets() is True
+
+    monkeypatch.setenv("POSTGRES_PASSWORD", "demo-password")
+    assert should_seed_demo_tickets() is False
+
+    monkeypatch.delenv("POSTGRES_PASSWORD")
+    monkeypatch.setenv("DATABASE_URL", "postgresql://demo:demo@localhost/demo")
+    assert should_seed_demo_tickets() is False
 
 
 def test_demo_client_seed_creates_and_reuses_the_client():

@@ -132,6 +132,14 @@
 - HU-17 hecha (RF-165–178): solicitante mínimo, filtro SLA y aislamiento de cuatro listados; docs consolidados, PostgreSQL limitado.
 - HU-17 y HU-26 comparten RF-165–RF-172: citar HU + RF, sin renumerar.
 - Stash `backup-before-develop-sync-HU17-20261125`; agentes/config locales preservados.
+- Fix HU-26 (RF-167/RF-168/RF-171) en `fix/HU-26-validacion-integral-y-despliegue-del-mvp`
+  desde `origin/develop`: cache de React Query por sesión (`SessionQueryClientProvider`
+  con `key`), `/health` de nginx + healthcheck web, seed de tickets demo solo en
+  memoria y dependencias frontend sin vulnerabilidades (Vite 8, Vitest 5,
+  React Router 7, plugin-react 6, typescript-eslint 8; build en Node 22).
+  Frontend 464/464, lint y
+  build verdes; backend 2020 passed/385 skipped; `docker-compose config` válido.
+  Docker daemon ausente: no se afirmó arranque real de contenedores.
 
 ## Decisiones y reglas
 - `companies` posee catálogo/contacto/estado; `identity` cuentas/invitaciones;
@@ -151,7 +159,8 @@
   55432/8000/8080; HTTP `/health`, `/` y `/login` respondieron 200.
   Override externo `C:\Users\nicom\AppData\Local\Temp\opencode\helpdesk-local-no-seed.yml`:
   omite seed antiguo (tickets sin empresa → NOT NULL) y healthcheck web usa 127.0.0.1.
-  Usar ambos `-f` al levantar; YAML original intacto. Arranque ejecutó runner de
+  Esas dos correcciones ya están en el YAML/dev_server: no hace falta el override.
+  Arranque ejecutó runner de
   migraciones en BD local; backup previo externo `helpdesk_before_local_restart_20261127_223003.dump`.
   Volumen `infra_pgdata` conservado; no se restablecieron contraseñas ni se validó login.
   No fixtures destructivas sobre demo: SQL en esquema propio, sin public en path.

@@ -39,12 +39,15 @@ URLs de la demostración:
 | Frontend | <http://localhost:8080> |
 | API | <http://localhost:8000> |
 | Swagger | <http://localhost:8000/docs> |
-| Health | <http://localhost:8000/health> |
+| Health de la API | <http://localhost:8000/health> |
+| Health del frontend | <http://localhost:8080/health> |
 
-El compose aplica las migraciones antes de sembrar las cuentas demo. PostgreSQL
-expone el puerto `55432` para no colisionar con otros servicios; internamente el
-backend conecta por `5432` al host `db`. Los datos persisten en el volumen
-`pgdata`. Para reiniciar desde cero: `docker-compose -f infra\docker-compose.yml
+El compose aplica las migraciones antes de sembrar las cuentas demo. Los tickets
+demo de SLA se siembran solo en el arranque local en memoria: en PostgreSQL
+`tickets.company_id` es obligatorio y esas credenciales no tienen empresa.
+PostgreSQL expone el puerto `55432` para no colisionar con otros servicios;
+internamente el backend conecta por `5432` al host `db`. Los datos persisten en
+el volumen `pgdata`. Para reiniciar desde cero: `docker-compose -f infra\docker-compose.yml
 down -v` (borra la base de datos).
 
 ### Cuentas de demostración

@@ -28,6 +28,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from pydantic import BaseModel, ValidationError
 
+from app.infrastructure.db import postgres_configured
 from app.modules.identity.interface.dependencies import get_current_user
 from app.modules.tickets.interface.dependencies import creatable_actor
 from app.modules.identity.interface.technicians_contract import (
@@ -62,11 +63,12 @@ from app.modules.tickets.application.list_attention_tickets import (
     list_attention_tickets,
 )
 from app.modules.tickets.application.list_tickets import list_visible_tickets
-from app.modules.tickets.application.notify_ticket_event import notify_ticket_event
-from app.modules.tickets.application.reopen_ticket import reopen_ticket
-from app.modules.tickets.application.set_ticket_priority import set_ticket_priority
+from app.modules.tickets.application.notify_ticket_event import notify_ticket_event, persist_ticket_event
+from app.modules.tickets.application.reopen_ticket import reopen_ticket, reopen_persistent_ticket
+from app.modules.tickets.application.set_ticket_priority import set_ticket_priority, set_persistent_ticket_priority
 from app.modules.tickets.application.update_ticket_status import (
     InvalidStatusTransitionError,
+    set_persistent_ticket_status,
     update_ticket_status,
 )
 from app.modules.tickets.domain.entities import Ticket
@@ -543,12 +545,20 @@ def set_priority_endpoint(
     la sesion, nunca del cuerpo (RF-24, RF-26).
     """
     try:
-        updated = set_ticket_priority(
-            ticket=ticket,
-            priority=payload.priority,
-            actor_id=current["id"],
-            modifications=get_ticket_modification_log(),
-        )
+        if postgres_configured():
+            updated = set_persistent_ticket_priority(
+                ticket_id=ticket.id, priority=payload.priority, actor_id=current["id"],
+                actor_role=current["role"], actor_company_id=current.get("company_id"),
+            )
+        else:
+            updated = set_ticket_priority(
+                ticket=ticket, priority=payload.priority, actor_id=current["id"],
+                modifications=get_ticket_modification_log(),
+            )
+    except TicketNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except TicketClosedError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     except TicketValidationError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return _ticket_response(updated)
@@ -574,13 +584,21 @@ def set_status_endpoint(
     `ticket is closed` (RF-75); su unica salida es `POST /reopen`.
     """
     try:
-        updated = update_ticket_status(
-            ticket=ticket,
-            status=payload.status,
-            actor_id=current["id"],
-            modifications=get_ticket_modification_log(),
-            notify=notify_ticket_event,
-        )
+        if postgres_configured():
+            updated = set_persistent_ticket_status(
+                ticket_id=ticket.id, status=payload.status, actor_id=current["id"],
+                actor_role=current["role"], actor_company_id=current.get("company_id"),
+                persist_notifications=persist_ticket_event,
+            )
+        else:
+            updated = update_ticket_status(
+                ticket=ticket, status=payload.status, actor_id=current["id"],
+                modifications=get_ticket_modification_log(), notify=notify_ticket_event,
+            )
+    except TicketNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except TicketClosedError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     except TicketValidationError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except InvalidStatusTransitionError as exc:
@@ -605,12 +623,21 @@ def reopen_ticket_endpoint(
     SLA se reanude (RF-80). Deja el registro `Cerrado` -> `Abierto` con el
     responsable de la sesion y la fecha del sistema.
     """
-    updated = reopen_ticket(
-        ticket=ticket,
-        actor_id=current["id"],
-        modifications=get_ticket_modification_log(),
-        notify=notify_ticket_event,
-    )
+    try:
+        if postgres_configured():
+            updated = reopen_persistent_ticket(
+                ticket_id=ticket.id, actor_id=current["id"], actor_role=current["role"],
+                actor_company_id=current.get("company_id"), persist_notifications=persist_ticket_event,
+            )
+        else:
+            updated = reopen_ticket(
+                ticket=ticket, actor_id=current["id"],
+                modifications=get_ticket_modification_log(), notify=notify_ticket_event,
+            )
+    except TicketNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except TicketNotClosedError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     return _ticket_response(updated)
 
 
@@ -639,14 +666,28 @@ def set_assignee_endpoint(
         )
         if candidate is None:
             raise HTTPException(status_code=404, detail="ticket not found")
-        updated = assign_ticket(
-            ticket=ticket,
-            technician_id=str(payload.assignee_id),
-            actor_id=current["id"],
-            resolve_technician=lambda technician_id: candidate,
-            assignments=get_assignment_log(),
-            notify=notify_ticket_event,
-        )
+        if postgres_configured():
+            from app.modules.tickets.application.assign_ticket import assign_persistent_ticket
+
+            updated = assign_persistent_ticket(
+                ticket_id=ticket.id, technician_id=str(payload.assignee_id),
+                actor_id=current["id"], actor_role=current["role"],
+                actor_company_id=current.get("company_id"),
+                resolve_technician=lambda technician_id: get_technician_assignment_candidate(
+                    technician_id, current.get("company_id")
+                ),
+                persist_notifications=persist_ticket_event,
+            )
+        else:
+            updated = assign_ticket(
+                ticket=ticket, technician_id=str(payload.assignee_id),
+                actor_id=current["id"], resolve_technician=lambda technician_id: candidate,
+                assignments=get_assignment_log(), notify=notify_ticket_event,
+            )
+    except TicketNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except TicketClosedError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     except TicketValidationError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return _ticket_response(updated)

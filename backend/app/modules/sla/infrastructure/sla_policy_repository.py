@@ -1,28 +1,13 @@
-"""Repositorio en memoria de la configuracion de SLA (HU-14, RF-71, RF-77).
+"""Configuración SLA persistente; memoria solo como seam explícito de pruebas.
 
-Mismo patron que `InMemoryUserRepository`/`get_user_repository` de
-`identity`: almacenamiento en memoria y un singleton compartido
-`get_sla_policy_repository()`, sustituible por un adaptador PostgreSQL
-sin cambiar a sus consumidores.
-
-Reglas:
-- Una instancia nueva arranca con la semilla de RF-71
-  (`DEFAULT_SLA_TARGET_MINUTES`); al arrancar el proceso se vuelve a ella
-  porque no hay persistencia en PostgreSQL en esta historia.
-- El reemplazo es total y atomico: se construye un mapa nuevo con las
-  cuatro prioridades del catalogo y se asigna de una vez, de modo que la
-  configuracion siempre se ve integra y gana el ultimo escritor (RF-77).
-  El repositorio no valida: recibe un mapa ya validado por el dominio.
-- `get_all()` devuelve una copia en orden de catalogo; mutarla no altera
-  la configuracion almacenada.
-- El almacenamiento se clavea por ambito (`company_id`) para que la
-  futura integracion multitenant pueda usarlo sin romper el contrato.
-  En esta historia solo se usa el ambito global (`None`); el kwarg es
-  opcional y no cambia el comportamiento.
+El ámbito global de HU-14 y las políticas empresariales existentes se guardan
+por separado. Los valores predeterminados solo se usan si no existe el ámbito;
+una configuración empresarial incompleta se rechaza sin inventar valores.
 """
 
 from collections.abc import Mapping
 
+from app.infrastructure.db import connection, in_memory_fallback_enabled, postgres_configured
 from app.modules.sla.domain.policy_config import (
     DEFAULT_SLA_TARGET_MINUTES,
     SLA_PRIORITIES,
@@ -43,10 +28,34 @@ class InMemorySlaPolicyRepository:
         """Minutos objetivo de la prioridad; None si no aplica o no existe."""
         if not isinstance(priority, str):
             return None
-        return self._scope(company_id).get(priority)
+        return self.get_all(company_id).get(priority)
 
     def get_all(self, company_id: str | None = None) -> dict[str, int]:
         """Copia de la configuracion completa en orden de catalogo."""
+        if postgres_configured():
+            with connection() as conn:
+                if company_id is None:
+                    row = conn.execute(
+                        """SELECT critical_minutes, high_minutes, medium_minutes, low_minutes
+                           FROM sla_global_policy WHERE singleton=true"""
+                    ).fetchone()
+                    if row is None:
+                        return dict(DEFAULT_SLA_TARGET_MINUTES)
+                    return dict(zip(SLA_PRIORITIES, (
+                        row["critical_minutes"], row["high_minutes"],
+                        row["medium_minutes"], row["low_minutes"],
+                    )))
+                rows = conn.execute(
+                    "SELECT priority,target_minutes FROM sla_policies WHERE company_id=%s",
+                    (company_id,),
+                ).fetchall()
+            if not rows:
+                return dict(DEFAULT_SLA_TARGET_MINUTES)
+            scope = {row["priority"]: row["target_minutes"] for row in rows}
+            if set(scope) != set(SLA_PRIORITIES):
+                raise RuntimeError("Configuración SLA empresarial incompleta")
+            return {priority: scope[priority] for priority in SLA_PRIORITIES}
+        self._require_memory()
         scope = self._scope(company_id)
         return {priority: scope[priority] for priority in SLA_PRIORITIES}
 
@@ -60,13 +69,46 @@ class InMemorySlaPolicyRepository:
         lectura nunca observa una mezcla de escrituras y gana el ultimo
         reemplazo.
         """
+        if postgres_configured():
+            with connection() as conn:
+                if company_id is None:
+                    conn.execute(
+                        """INSERT INTO sla_global_policy
+                           (singleton,critical_minutes,high_minutes,medium_minutes,low_minutes)
+                           VALUES (true,%s,%s,%s,%s)
+                           ON CONFLICT (singleton) DO UPDATE SET
+                           critical_minutes=EXCLUDED.critical_minutes,
+                           high_minutes=EXCLUDED.high_minutes,
+                           medium_minutes=EXCLUDED.medium_minutes,
+                           low_minutes=EXCLUDED.low_minutes""",
+                        tuple(targets[priority] for priority in SLA_PRIORITIES),
+                    )
+                else:
+                    for priority in SLA_PRIORITIES:
+                        conn.execute(
+                            """INSERT INTO sla_policies(company_id,priority,target_minutes)
+                               VALUES (%s,%s,%s)
+                               ON CONFLICT(company_id,priority) DO UPDATE
+                               SET target_minutes=EXCLUDED.target_minutes""",
+                            (company_id, priority, targets[priority]),
+                        )
+            return
+        self._require_memory()
         self._by_scope[company_id] = {
             priority: targets[priority] for priority in SLA_PRIORITIES
         }
 
     def reset(self, company_id: str | None = None) -> None:
         """Devuelve el ambito a la semilla inicial de RF-71."""
+        if postgres_configured():
+            raise RuntimeError("reset solo está disponible en el seam de memoria")
+        self._require_memory()
         self._by_scope[company_id] = dict(DEFAULT_SLA_TARGET_MINUTES)
+
+    @staticmethod
+    def _require_memory() -> None:
+        if not in_memory_fallback_enabled():
+            raise RuntimeError("Configura PostgreSQL o habilita el seam de memoria")
 
     def _scope(self, company_id: str | None) -> dict[str, int]:
         """Devuelve el mapa del ambito, creandolo con la semilla si falta."""

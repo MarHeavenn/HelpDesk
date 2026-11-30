@@ -51,3 +51,26 @@ def create_comment(
     )
     comments.add(comment)
     return comment
+
+
+def create_persistent_comment(
+    *, ticket_id: str, body: object, actor_id: str, actor_role: str,
+    actor_company_id: str | None, now: datetime | None = None,
+) -> TicketComment:
+    """Revalida el ticket bloqueado y confirma el comentario en su transacción."""
+    from app.modules.tickets.application.get_commentable_ticket import get_commentable_ticket
+    from app.modules.tickets.application.persistent_ticket_support import LockedTicketRepository
+    from app.modules.tickets.infrastructure.ticket_transaction import ticket_transaction
+
+    with ticket_transaction(ticket_id) as (locked, conn):
+        ticket = get_commentable_ticket(
+            ticket_id, actor_id, actor_role, LockedTicketRepository(locked),
+            actor_company_id,
+        )
+
+        class TransactionCommentRepository:
+            def add(self, comment):
+                InMemoryTicketCommentRepository().add(comment, conn)
+
+        result = create_comment(ticket, body, actor_id, TransactionCommentRepository(), now)
+    return result

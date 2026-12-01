@@ -12,7 +12,7 @@ concurrency:
 
 jobs:
   deploy:
-    name: Trigger Render deploy
+    name: Deploy to Render
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (
@@ -26,23 +26,35 @@ jobs:
     steps:
       - name: Trigger API deploy
         env:
-          RENDER_API_DEPLOY_HOOK: ${{ secrets.RENDER_API_DEPLOY_HOOK }}
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          RENDER_API_SERVICE_ID: ${{ vars.RENDER_API_SERVICE_ID }}
         run: |
-          if [ -z "$RENDER_API_DEPLOY_HOOK" ]; then
-            echo "::warning::RENDER_API_DEPLOY_HOOK no configurado; despliega desde el dashboard de Render."
+          if [ -z "$RENDER_API_KEY" ] || [ -z "$RENDER_API_SERVICE_ID" ]; then
+            echo "::warning::RENDER_API_KEY o RENDER_API_SERVICE_ID no configurados; despliega desde el dashboard de Render."
             exit 0
           fi
-          curl --fail --silent --show-error -X POST "$RENDER_API_DEPLOY_HOOK"
+          curl --fail --silent --show-error -X POST \
+            -H "Authorization: Bearer $RENDER_API_KEY" \
+            -H "Accept: application/json" \
+            -H "Content-Type: application/json" \
+            -d '{}' \
+            "https://api.render.com/v1/services/$RENDER_API_SERVICE_ID/deploys"
 
-      - name: Trigger frontend deploy
+      - name: Trigger web deploy
         env:
-          RENDER_WEB_DEPLOY_HOOK: ${{ secrets.RENDER_WEB_DEPLOY_HOOK }}
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          RENDER_WEB_SERVICE_ID: ${{ vars.RENDER_WEB_SERVICE_ID }}
         run: |
-          if [ -z "$RENDER_WEB_DEPLOY_HOOK" ]; then
-            echo "::warning::RENDER_WEB_DEPLOY_HOOK no configurado; despliega desde el dashboard de Render."
+          if [ -z "$RENDER_API_KEY" ] || [ -z "$RENDER_WEB_SERVICE_ID" ]; then
+            echo "::warning::RENDER_API_KEY o RENDER_WEB_SERVICE_ID no configurados; despliega desde el dashboard de Render."
             exit 0
           fi
-          curl --fail --silent --show-error -X POST "$RENDER_WEB_DEPLOY_HOOK"
+          curl --fail --silent --show-error -X POST \
+            -H "Authorization: Bearer $RENDER_API_KEY" \
+            -H "Accept: application/json" \
+            -H "Content-Type: application/json" \
+            -d '{}' \
+            "https://api.render.com/v1/services/$RENDER_WEB_SERVICE_ID/deploys"
 
       - name: Verify API health
         if: vars.HEALTH_URL != ''

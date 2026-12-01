@@ -42,8 +42,8 @@ Los nombres deben ser únicos en todo Render. Si colisionan, cámbialos en
 `render.yaml` junto con `VITE_API_URL` y `FRONTEND_ORIGINS`.
 
 `autoDeployTrigger: 'off'`: Render **no** despliega solo con cada commit; lo hace
-el workflow de GitHub mediante *Deploy Hooks*. Así el despliegue sigue ocurriendo
-solo después de que CI esté en verde en `main`.
+el workflow de GitHub mediante la API de Render (`POST /v1/services/{id}/deploys`).
+Así el despliegue sigue ocurriendo solo después de que CI esté en verde en `main`.
 
 ### Variables a configurar en el dashboard de Render
 
@@ -73,15 +73,13 @@ parecerá fallar.
 2. **New → Blueprint** → conectar el repositorio de GitHub → rama `main` → dar
    nombre al Blueprint. Render crea los tres recursos.
 3. En `deskhelp-mvp-api`, completar las variables `sync: false` indicadas arriba.
-4. En cada servicio, abrir **Settings → Deploy Hook** y copiar su URL.
-5. En GitHub, crear el environment `production` y guardar esas URLs como
-   *environment secrets*:
-   - `RENDER_API_DEPLOY_HOOK`
-   - `RENDER_WEB_DEPLOY_HOOK`
-   
-   Variables de repositorio opcionales: `HEALTH_URL` =
-   `https://deskhelp-mvp-api.onrender.com/health` y `WEB_URL` =
-   `https://deskhelp-mvp-web.onrender.com`.
+4. En Render, crear una API key (Account Settings → API Keys).
+5. En GitHub, crear el environment `production` con:
+   - *Environment secret*: `RENDER_API_KEY`.
+   - *Environment variables*: `RENDER_API_SERVICE_ID` y `RENDER_WEB_SERVICE_ID`
+     (IDs `srv-…` de cada servicio), `HEALTH_URL` =
+     `https://deskhelp-mvp-api.onrender.com/health` y `WEB_URL` =
+     `https://deskhelp-mvp-web.onrender.com`.
 6. Comprobar `https://deskhelp-mvp-api.onrender.com/health` → 200 y entrar con
    las cuentas demo.
 
@@ -91,10 +89,10 @@ desde **Actions → Deploy → Run workflow**.
 ## 4. Flujo de despliegue
 
 Push a `main` → CI en verde → el workflow `Deploy` (por `workflow_run`) llama a
-los dos Deploy Hooks con `curl --fail` → Render reconstruye y publica → los
-pasos opcionales `Verify API health` y `Verify web` consultan `HEALTH_URL` y
-`WEB_URL` con reintentos. Si los hooks no están configurados, el workflow avisa
-y termina sin fallar.
+la API de Render (`POST /v1/services/{id}/deploys`) para API y web con
+`RENDER_API_KEY` → Render reconstruye y publica → los pasos `Verify API health` y
+`Verify web` consultan `HEALTH_URL` y `WEB_URL` con reintentos. Si falta algún
+dato, el workflow avisa y termina sin fallar.
 
 El Web Service gratuito **duerme tras 15 minutos** y tarda ~1 min en despertar;
 por eso el health check usa reintentos. Calienta la API antes de la demo.

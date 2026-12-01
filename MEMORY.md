@@ -12,7 +12,11 @@
   `Empresa Demo HelpDesk`, 4 cuentas y 4 tickets; reinicio conserva datos y no
   duplica la semilla; `/health`, login, listado, alta (201), empresas y dashboard
   SLA (`total_evaluated=4`, 50 %) verificados.
-- Backend `2024 passed / 385 skipped`; frontend `464/464`, lint y build verdes.
+- Backend `2022 passed / 465 skipped`; frontend `464/464`, lint y build verdes;
+  `docker-compose config` válido; YAML validado con `js-yaml`.
+- PR #35 integrado en `develop`; `main` promovida (merge `da4a239`, árbol igual a
+  `develop`). CI `46567844242` en verde y `Deploy` ejecutado con éxito pero **sin
+  desplegar**: no hay Deploy Hooks ni cuenta de Render, solo avisos.
 - **No hay despliegue real todavía**: faltan cuenta/Blueprint de Render, secretos y
   verificación de `/health` público. No afirmar lo contrario.
 

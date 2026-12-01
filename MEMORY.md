@@ -1,4 +1,20 @@
 # Memoria del proyecto
+- Recorrido real repetido con frontend corregido (`index-BMrWfev4.js`) en
+  `helpdeskverify1129`: cliente creó 6ee5a364-b8c9-4fd4-b5df-89262597fad3,
+  admin asignó a técnico de prueba y este fijó Alta, comentó, progresó,
+  resolvió y cerró. Cliente vio Cerrado/SLA cumplido y 4 avisos; marcó uno
+  leído y contador bajó a 3. Cambio técnico→cliente observado sin fuga en
+  muestras de transición; no se simuló demora de red en navegador.
+  Cuentas de prueba .test y .com conservadas en la BD aislada. Frontend copiado
+  al contenedor, no reconstruido en imagen: recrearlo pierde esa copia.
+  DB/API sanas, web HTTP funciona pero healthcheck unhealthy sigue pendiente.
+- Caché frontend aislada por sesión mediante `SessionQueryProvider`; prueba
+  focalizada verifica logout/cambio de usuario y respuesta anterior tardía.
+  Suite frontend 462 aprobadas, lint y build correctos; CodeGraph sincronizado.
+  Falta comprobar corrección en navegador real y cubrir contador/cambio directo
+  y retorno del mismo actor. Docker Engine no respondió al intentar repetir
+  la prueba; se inició Docker Desktop, sin verificar disponibilidad posterior.
+  Healthcheck/Compose quedan a cargo de compañeros; no declarar despliegue listo.
 - Recorrido navegador contra Compose aislado `helpdeskverify1129`: cliente
   creó ticket, admin asignó, técnico fijó prioridad, comentó, progresó,
   resolvió y cerró; cliente vio estado/comentario y marcó aviso leído.

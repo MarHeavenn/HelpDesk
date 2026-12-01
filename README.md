@@ -131,16 +131,17 @@ El resto lo inyecta el Blueprint: `DATABASE_URL`, `HELPDESK_DEMO=1`,
 El Blueprint usa `autoDeployTrigger: 'off'`: no despliega con cada commit. Para
 que lo haga GitHub Actions cuando CI esté verde en `main`:
 
-1. En Render, abre cada servicio → **Settings** → **Deploy Hook** y copia la URL.
-2. En GitHub → **Settings → Secrets and variables → Actions**, crea:
-   - `RENDER_API_DEPLOY_HOOK`
-   - `RENDER_WEB_DEPLOY_HOOK`
-3. En **Variables**, crea:
+1. En Render, crea una **API key** (Account Settings → API Keys).
+2. En GitHub → **Settings → Environments**, crea el entorno `production`.
+3. En ese entorno, en **Environment secrets**, crea `RENDER_API_KEY` con la clave.
+4. En ese mismo entorno, en **Environment variables**, crea:
+   - `RENDER_API_SERVICE_ID` = ID del servicio `deskhelp-mvp-api` (`srv-…`)
+   - `RENDER_WEB_SERVICE_ID` = ID del servicio `deskhelp-mvp-web` (`srv-…`)
    - `HEALTH_URL` = `https://deskhelp-mvp-api.onrender.com/health`
    - `WEB_URL` = `https://deskhelp-mvp-web.onrender.com`
-4. El workflow `.github/workflows/deploy.yml` se ejecuta solo tras CI exitosa en
-   `main`, o a mano con **Actions → Deploy → Run workflow**. Si los hooks no
-   están configurados, avisa y no falla.
+5. El workflow `.github/workflows/deploy.yml` se ejecuta solo tras CI exitosa en
+   `main`, o a mano con **Actions → Deploy → Run workflow**. Si falta algún dato,
+   avisa y no falla.
 
 También puedes desplegar a mano desde el dashboard con **Manual Deploy →
 Deploy latest commit**.

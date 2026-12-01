@@ -23,7 +23,12 @@
   `/openapi.json` 200, `/api/auth/me` y `/api/tickets` → 401 sin sesión, login inválido
   → 401, clave corta → 422. **No verificado**: login con las cuentas demo (las
   contraseñas las define el titular) y `/health` tardó en responder 404 al principio
-  (servicio despertando). Sin API key de Render: no se consulta el Blueprint por API.
+  (servicio despertando). Consulta de solo lectura por API de Render (2026-12-01):
+  Blueprint `in_sync` con rama `develop`; API `deskhelp-mvp-api` (Python, rama `main`)
+  y web `deskhelp-mvp-web` (estático) en `live` con commit `ebeb3f8`; BD
+  `deskhelp-mvp-db` `available`, plan free, **expira 2026-12-31**. Variables de la API
+  verificadas por nombre (contraseñas sin leer). La clave API se pasó en el chat: no se
+  guarda en el repo; conviene rotarla.
 
 ## Historial
 - Recorrido navegador contra Compose aislado `helpdeskverify1129`: cliente

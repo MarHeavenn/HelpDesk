@@ -79,6 +79,9 @@ export function createTicketsApi(http: RequestFn = request) {
     getSlaPolicies(): Promise<SlaPolicy[]> {
       return http<SlaPolicy[]>('/api/sla/policies')
     },
+    replaceSlaPolicies(hours: Record<string, number>): Promise<SlaPolicy[]> {
+      return http<SlaPolicy[]>('/api/sla/policies', { method: 'PUT', body: hours })
+    },
   }
 }
 

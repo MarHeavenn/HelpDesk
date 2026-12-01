@@ -52,7 +52,7 @@ export default function NotificationsPage({
   const unreadOwn = unread.data?.count ?? 0
   const canViewAll =
     user?.role === 'administrador' || user?.role === 'supervisor'
-  const actionError = markRead.isError || markAll.isError
+  const actionError = markRead.error ?? markAll.error
 
   return (
     <>
@@ -80,7 +80,9 @@ export default function NotificationsPage({
           role="alert"
           className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
         >
-          {strings.notifications.actionError}
+          {actionError instanceof ApiError && actionError.status === 404
+            ? 'La notificación ya no está disponible para esta cuenta.'
+            : 'No se pudo actualizar la notificación. Inténtalo de nuevo.'}
         </p>
       ) : null}
 
@@ -154,6 +156,7 @@ export default function NotificationsPage({
                     key={notification.id}
                     notification={notification}
                     canViewAll={canViewAll}
+                    isRecipient={notification.recipient.id === user?.id}
                     marking={
                       markRead.isPending &&
                       markRead.variables === notification.id
@@ -173,11 +176,13 @@ export default function NotificationsPage({
 function NotificationRow({
   notification,
   canViewAll,
+  isRecipient,
   marking,
   onMarkRead,
 }: {
   notification: AppNotification
   canViewAll: boolean
+  isRecipient: boolean
   marking: boolean
   onMarkRead: () => void
 }) {
@@ -235,7 +240,7 @@ function NotificationRow({
         </p>
       </div>
 
-      {unread ? (
+      {unread && isRecipient ? (
         <button
           type="button"
           onClick={onMarkRead}

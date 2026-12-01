@@ -1,143 +1,271 @@
 # Help Desk SaaS — DeskHelp
 
-Sistema Help Desk para registrar, asignar y dar seguimiento a tickets con control
-de identidad, roles, SLA, notificaciones y empresas.
+Sistema de mesa de ayuda para registrar, asignar y dar seguimiento a tickets, con
+control de identidad por roles, SLA, notificaciones y empresas (tenants).
 
-Estado: MVP integral. Backend y frontend consumen contratos HTTP reales; la
-persistencia es PostgreSQL. Esta entrega incluye el entorno local reproducible
-(HU-26) y la validación del flujo completo.
+- **Frontend:** React + TypeScript (Vite). En contenedor se sirve con nginx.
+- **Backend:** FastAPI + Python 3.12 (uvicorn), monolito modular.
+- **Base de datos:** PostgreSQL 16.
+- **Infraestructura:** `infra/docker-compose.yml` (PostgreSQL + API + frontend) y
+  `render.yaml` (despliegue en Render).
 
-## Stack
+Estado: MVP integral validado en local y contra PostgreSQL real. El despliegue en
+Render está preparado; la creación del Blueprint la hace una sola vez el dueño de
+la cuenta de Render (sección 3).
 
-- Frontend: React + TypeScript (Vite), servido por nginx en el entorno local.
-- Backend: FastAPI + Python 3.12, uvicorn.
-- Base de datos: PostgreSQL 16 en contenedor.
-- Infraestructura: `infra/docker-compose.yml` (PostgreSQL + API + frontend).
+---
 
-## Arranque rápido con Docker (recomendado)
+## 1. Cuentas de demostración
 
-Requiere Docker con daemon en ejecución y `docker-compose` v1 o `docker compose` v2.
+La semilla demo crea una empresa (`Empresa Demo HelpDesk`), cuatro cuentas y cuatro
+tickets con distintos estados de SLA. Se ejecuta de forma idempotente al arrancar
+la API cuando `HELPDESK_DEMO=1`.
 
-```powershell
-# 1. Configuración (sin secretos en el repositorio)
-Copy-Item .env.example infra\.env
-# Edita infra/.env y define POSTGRES_PASSWORD y las contraseñas demo.
+| Rol | Correo | Para qué sirve |
+| --- | --- | --- |
+| Administrador de plataforma | `admin@helpdesk.dev` | Crear y administrar empresas |
+| Administrador de empresa | `admin.empresa@helpdesk.dev` | Panel, asignación, SLA y cierre |
+| Técnico | `tecnico@helpdesk.dev` | Prioridad, progreso, comentarios y resolución |
+| Cliente | `cliente@helpdesk.dev` | Crear tickets y ver solo los suyos |
 
-# 2. Arrancar los tres servicios
-docker-compose -f infra\docker-compose.yml up --build -d
+La contraseña es la que definas en `DEV_*_PASSWORD` (local y Render). No hay
+contraseñas por defecto: si falta alguna, el arranque falla con un mensaje claro.
 
-# 3. Comprobar estado
-docker-compose -f infra\docker-compose.yml ps
-```
+> La semilla es solo para demostración. En un entorno con datos reales usa
+> `HELPDESK_DEMO=0`.
 
-Con `docker compose` v2, sustituye `docker-compose` por `docker compose`.
+---
 
-URLs de la demostración:
+## 2. Usar la demo ya desplegada
+
+Cuando el Blueprint esté creado (sección 3), las URLs son:
 
 | Servicio | URL |
 | --- | --- |
-| Frontend | <http://localhost:8080> |
-| API | <http://localhost:8000> |
-| Swagger | <http://localhost:8000/docs> |
-| Health | <http://localhost:8000/health> |
+| Aplicación | <https://deskhelp-mvp-web.onrender.com> |
+| API | <https://deskhelp-mvp-api.onrender.com> |
+| Swagger | <https://deskhelp-mvp-api.onrender.com/docs> |
+| Health | <https://deskhelp-mvp-api.onrender.com/health> |
 
-El compose aplica las migraciones antes de sembrar las cuentas demo. PostgreSQL
-expone el puerto `55432` para no colisionar con otros servicios; internamente el
-backend conecta por `5432` al host `db`. Los datos persisten en el volumen
-`pgdata`. Para reiniciar desde cero: `docker-compose -f infra\docker-compose.yml
-down -v` (borra la base de datos).
+1. Abre la aplicación.
+2. Si el plan es `free`, la primera carga puede tardar ~50 s porque Render
+   duerme el servicio tras 15 minutos sin tráfico. Espera y recarga.
+3. Entra con `admin.empresa@helpdesk.dev` y la contraseña definida al desplegar.
+4. Recorre: Panel → Tickets → Notificaciones → Empresas.
 
-### Cuentas de demostración
+Si cambiaste los nombres en `render.yaml`, usa las URLs que te muestre Render.
 
-| Rol | Correo |
-| --- | --- |
-| Administrador | `admin@helpdesk.dev` |
-| Técnico | `tecnico@helpdesk.dev` |
-| Cliente | `cliente@helpdesk.dev` |
+---
 
-Las contraseñas se toman de `DEV_ADMIN_PASSWORD`, `DEV_TECH_PASSWORD` y
-`DEV_CLIENT_PASSWORD` en `infra/.env`. Si se dejan vacías, el backend genera una
-aleatoria y la imprime en consola. No hay credenciales de producción en el repo.
+## 3. Desplegar en Render desde cero (una sola vez)
 
-### Configuración
+### 3.1 Requisitos
 
-| Variable | Uso |
-| --- | --- |
-| `POSTGRES_PASSWORD` | Contraseña de la base de datos (obligatoria). |
-| `POSTGRES_USER` / `POSTGRES_DB` | Usuario y base (por defecto `helpdesk`). |
-| `POSTGRES_PORT` | Puerto host de PostgreSQL (por defecto `55432`). |
-| `BACKEND_PORT` / `FRONTEND_PORT` | Puertos publicados (`8000` / `8080`). |
-| `DEV_*_PASSWORD` | Contraseñas de las cuentas demo. |
-| `FRONTEND_ORIGINS` | Orígenes CORS; el compose fija `http://localhost:8080`. |
-| `VITE_API_URL` | URL de la API inyectada al build del frontend. |
+- Cuenta en <https://render.com> (plan free es suficiente para la demo).
+- Repositorio del proyecto en GitHub con acceso desde Render.
+- Este `render.yaml` presente en la rama **`main`**.
 
-El frontend y la API comparten el host `localhost`, por lo que la cookie
-`SameSite=Lax` funciona sin configuración adicional. Si se cambia el dominio,
-hay que ajustar `FRONTEND_ORIGINS`, `VITE_API_URL` y la política de cookies.
+### 3.2 Subir la versión estable a `main`
 
-### Entrega de correo de invitaciones (RO-02)
-
-Sin `SMTP_HOST`, las invitaciones se crean y rotan igual; la respuesta informa
-`email_status: "not-attempted"` y el acceso no se habilita hasta aceptar el
-token. Variables opcionales: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USE_TLS`,
-`SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM` e `INVITATION_BASE_URL`. El token y
-el enlace nunca aparecen en respuestas HTTP, en la interfaz ni en la salida de
-los scripts.
-
-## Arranque local sin Docker
-
-Terminal 1 (backend):
+`main` solo recibe versiones estables. Integra primero en `develop` y luego
+promueve a `main` con el flujo normal del proyecto (PR contra `develop`, PR de
+`develop` a `main` cuando corresponda).
 
 ```powershell
+git checkout develop
+git pull origin develop
+git checkout main
+git pull origin main
+# Integra develop en main según el flujo del repositorio y sube el resultado.
+git push origin main
+```
+
+Verifica que el archivo exista en esa rama:
+
+```powershell
+git show origin/main:render.yaml | Select-Object -First 5
+```
+
+### 3.3 Crear el Blueprint
+
+1. Entra a <https://dashboard.render.com>.
+2. **New +** → **Blueprint**.
+3. Conecta el repositorio del proyecto.
+4. Selecciona la rama **`main`** y confirma. Render lee `render.yaml` y muestra
+   los tres recursos: `deskhelp-mvp-api`, `deskhelp-mvp-web` y `deskhelp-mvp-db`.
+5. Pulsa **Apply**.
+
+> Los nombres de servicio son únicos en todo Render. Si alguno ya está ocupado,
+> antes de aplicar cambia los tres nombres en `render.yaml` y el valor de
+> `VITE_API_URL` (por ejemplo `https://mi-demo-api.onrender.com`). Después ajusta
+> `FRONTEND_ORIGINS` con la URL real del sitio estático.
+
+### 3.4 Variables que Render pedirá
+
+El Blueprint marca como `sync: false` las variables que no deben guardarse en
+Git. Complétalas en el asistente o en **Dashboard → servicio → Environment**:
+
+| Variable | Servicio | Valor |
+| --- | --- | --- |
+| `FRONTEND_ORIGINS` | API | `https://deskhelp-mvp-web.onrender.com` (sin `/` final) |
+| `DEV_ADMIN_PASSWORD` | API | Contraseña para `admin@helpdesk.dev` (plataforma) |
+| `DEV_COMPANY_ADMIN_PASSWORD` | API | Contraseña para `admin.empresa@helpdesk.dev` |
+| `DEV_TECH_PASSWORD` | API | Contraseña para `tecnico@helpdesk.dev` |
+| `DEV_CLIENT_PASSWORD` | API | Contraseña para `cliente@helpdesk.dev` |
+
+El resto lo inyecta el Blueprint: `DATABASE_URL`, `HELPDESK_DEMO=1`,
+`SESSION_COOKIE_SECURE=true`, `SESSION_COOKIE_SAMESITE=none` y `VITE_API_URL`.
+
+### 3.5 Verificar el despliegue
+
+1. Espera a que el API termine el build y muestre **Live** (3–5 minutos).
+2. Abre `https://deskhelp-mvp-api.onrender.com/health`; debe responder
+   `{"status":"ok"}`.
+3. En **Logs** del API deben aparecer la empresa demo y las cuatro cuentas.
+4. Abre la aplicación, inicia sesión y crea un ticket como cliente.
+5. Recarga una ruta interna (por ejemplo `/tickets`): el rewrite del sitio
+   estático debe devolver el SPA, no un 404.
+
+### 3.6 Deploy automático desde GitHub (opcional)
+
+El Blueprint usa `autoDeployTrigger: 'off'`: no despliega con cada commit. Para
+que lo haga GitHub Actions cuando CI esté verde en `main`:
+
+1. En Render, crea una **API key** (Account Settings → API Keys).
+2. En GitHub → **Settings → Environments**, crea el entorno `production`.
+3. En ese entorno, en **Environment secrets**, crea `RENDER_API_KEY` con la clave.
+4. En ese mismo entorno, en **Environment variables**, crea:
+   - `RENDER_API_SERVICE_ID` = ID del servicio `deskhelp-mvp-api` (`srv-…`)
+   - `RENDER_WEB_SERVICE_ID` = ID del servicio `deskhelp-mvp-web` (`srv-…`)
+   - `HEALTH_URL` = `https://deskhelp-mvp-api.onrender.com/health`
+   - `WEB_URL` = `https://deskhelp-mvp-web.onrender.com`
+5. El workflow `.github/workflows/deploy.yml` se ejecuta solo tras CI exitosa en
+   `main`, o a mano con **Actions → Deploy → Run workflow**. Si falta algún dato,
+   avisa y no falla.
+
+También puedes desplegar a mano desde el dashboard con **Manual Deploy →
+Deploy latest commit**.
+
+---
+
+## 4. Ejecutar en local con Docker (recomendado para la demo)
+
+Requiere Docker con daemon en ejecución y `docker compose` v2 (o
+`docker-compose` v1).
+
+```powershell
+# 1. Configuración local (sin secretos en el repositorio)
+Copy-Item .env.example infra\.env
+# Edita infra\.env: define POSTGRES_PASSWORD y las cuatro DEV_*_PASSWORD.
+# HELPDESK_DEMO=1 (valor del ejemplo) siembra la empresa y las cuentas demo.
+
+# 2. Construir y arrancar PostgreSQL, API y frontend
+docker compose -f infra\docker-compose.yml up --build -d
+
+# 3. Comprobar que los tres servicios estén "healthy"
+docker compose -f infra\docker-compose.yml ps
+
+# 4. Ver logs del API si algo falla
+docker compose -f infra\docker-compose.yml logs -f api
+```
+
+Con `docker-compose` v1, sustituye `docker compose` por `docker-compose`.
+
+| Servicio | URL |
+| --- | --- |
+| Aplicación | <http://localhost:8080> |
+| API | <http://localhost:8000> |
+| Swagger | <http://localhost:8000/docs> |
+| Health API | <http://localhost:8000/health> |
+| Health web | <http://localhost:8080/health> |
+
+La primera vez se aplican las migraciones y se siembra el tenant demo. Los datos
+persisten en el volumen `pgdata`. Para empezar de cero (borra la base):
+
+```powershell
+docker compose -f infra\docker-compose.yml down -v
+docker compose -f infra\docker-compose.yml up --build -d
+```
+
+Detener sin borrar datos:
+
+```powershell
+docker compose -f infra\docker-compose.yml down
+```
+
+---
+
+## 5. Ejecutar en local sin Docker
+
+### Opción A: con PostgreSQL instalado
+
+```powershell
+# 1. Crear la base (una sola vez)
+createdb -h 127.0.0.1 -p 5432 -U postgres helpdesk
+
+# 2. Backend
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r backend\requirements.txt
 cd backend
-$env:DATABASE_URL="postgresql://helpdesk:PASSWORD@127.0.0.1:55432/helpdesk"
-..\.venv\Scripts\python.exe dev_server.py
+$env:DATABASE_URL = "postgresql://postgres:TU_PASSWORD@127.0.0.1:5432/helpdesk"
+$env:HELPDESK_DEMO = "1"
+$env:DEV_ADMIN_PASSWORD = "Demo12345"
+$env:DEV_COMPANY_ADMIN_PASSWORD = "Demo12345"
+$env:DEV_TECH_PASSWORD = "Demo12345"
+$env:DEV_CLIENT_PASSWORD = "Demo12345"
+..\.venv\Scripts\python.exe -m migrations.run
+..\.venv\Scripts\python.exe -m scripts.start_server
 ```
 
-Terminal 2 (frontend):
+En otra terminal:
 
 ```powershell
 cd frontend
 npm install
-$env:VITE_API_URL="http://localhost:8000"
+$env:VITE_API_URL = "http://localhost:8000"
 npm run dev
 ```
 
 Abre <http://localhost:5173/login>. Usa `localhost`, no `127.0.0.1`, para que la
-cookie viaje a la API. `start-dev.cmd` levanta ambos procesos en memoria sin
-PostgreSQL; es útil solo para desarrollo rápido.
+cookie de sesión viaje a la API.
 
-## Casos de prueba funcionales (HU-26)
+### Opción B: sin PostgreSQL (solo desarrollo)
 
-| ID | Rol | Acción | Resultado esperado |
-| --- | --- | --- | --- |
-| CP-01 | Cliente | Login y alta de ticket | 201, `Abierto`, sin técnico |
-| CP-02 | Cliente | Ver «Mis tickets» y detalle propio | Solo sus tickets, sin edición |
-| CP-03 | Admin | Dashboard y asignación | Métricas reales; técnico visible |
-| CP-04 | Técnico | Prioridad y paso a `En progreso` | 200, SLA recalculado |
-| CP-05 | Técnico | Comentario | 201, visible en seguimiento |
-| CP-06 | Técnico | Resolver | 200, `Resuelto` con `resolved_at` |
-| CP-07 | Admin | Cerrar | 200, `Cerrado`, SLA congelado |
-| CP-08 | Admin | Modificar ticket cerrado | 409, sin cambios |
-| CP-09 | Admin | Empresas: alta, estado y administrador | Catálogo real, sin secretos |
-| CP-10 | Admin | Usuarios: consulta, rol y estado | Roles aplicados, último admin protegido |
-| CP-11 | Técnico | Campana y `/notificaciones` | Avisos visibles y lectura |
-| CP-12 | Admin | Panel de alertas y cumplimiento SLA | Cifras reales, sin «Demo» |
-| CP-13 | Público | Abrir <http://localhost:8080> | Login accesible y API conectada |
-| CP-14 | Equipo | `docker-compose up --build` desde copia limpia | Servicios sanos y migraciones aplicadas |
-| CP-15 | Equipo | Suites, lint y build | Verde o bloqueo documentado |
-| CP-16 | Equipo | Repetir CP-01..CP-13 en el entorno levantado | Evidencia registrada |
-
-El detalle de cada caso, su RF y la evidencia están en
-`specs/features/HU-26-mvp-validation/`.
-
-## Pruebas automatizadas
+El modo memoria no requiere base de datos, pero **pierde todo al detener el
+proceso** y no sirve para uso compartido.
 
 ```powershell
-# Backend (desde la raíz)
+# Backend (terminal 1)
+.\.venv\Scripts\python.exe backend\dev_server.py
+
+# Frontend (terminal 2)
+cd frontend
+npm install
+npm run dev
+```
+
+Credenciales: `admin@helpdesk.dev`, `tecnico@helpdesk.dev`,
+`cliente@helpdesk.dev`. La contraseña se genera y aparece en la consola si no
+defines `DEV_*_PASSWORD` (por ejemplo, `Demo12345`).
+
+---
+
+## 6. Recorrido sugerido de la demo
+
+1. **Cliente:** inicia sesión, crea un ticket y consulta “Mis tickets”.
+2. **Administrador:** revisa el panel, asigna el ticket a un técnico y observa el
+   SLA.
+3. **Técnico:** cambia prioridad, pasa a “En progreso”, comenta y resuelve.
+4. **Administrador:** cierra el ticket y revisa el cumplimiento de SLA.
+5. **Administrador de plataforma:** consulta el catálogo de empresas.
+
+---
+
+## 7. Pruebas y CI
+
+```powershell
+# Backend
 .\.venv\Scripts\python.exe -m pytest backend\tests\ -q
 
 # Frontend
@@ -145,57 +273,57 @@ cd frontend
 npm run test
 npm run lint
 npm run build
-
-# Smoke de API real con uvicorn (sin mocks)
-cd backend
-# Sin PostgreSQL, habilita el seam de memoria:
-$env:HELPDESK_ALLOW_IN_MEMORY = "1"
-..\.venv\Scripts\python.exe smoke_manual.py
 ```
 
-Si hay PostgreSQL configurado con `DATABASE_URL`, el smoke usa esa base y no
-necesita la variable `HELPDESK_ALLOW_IN_MEMORY`.
+GitHub Actions (`.github/workflows/ci.yml`) ejecuta estos quality gates en PRs y
+pushes a `develop` y `main`; publica imágenes en GHCR solo al hacer push a
+`main`. El detalle de CI/CD está en [`docs/ci-cd.md`](docs/ci-cd.md).
 
-No se declara una prueba como superada sin evidencia de su ejecución.
+---
 
-## CI/CD
+## 8. Problemas frecuentes
 
-GitHub Actions ejecuta calidad (backend y frontend) en PRs/pushes a `develop` y
-`main`, publica dos imágenes en GHCR al hacer push a `main` y despliega en
-**Render** mediante `workflow_run` + Deploy Hooks. `render.yaml` crea el Web
-Service, el Static Site y PostgreSQL en plan gratuito (demo de hasta 20 días).
-La configuración de variables, secretos, health y rollback está en
-[`docs/ci-cd.md`](docs/ci-cd.md).
+| Síntoma | Causa y solución |
+| --- | --- |
+| La web tarda ~50 s en abrir | Plan free de Render duerme el API. Espera la primera carga. |
+| `/health` responde 502 | El API aún está compilando o despertando. Revisa **Logs**. |
+| Login responde 401 | Contraseña distinta a la definida en `DEV_*_PASSWORD`. |
+| Error de CORS en el navegador | `FRONTEND_ORIGINS` debe ser exactamente la URL del sitio, sin `/` final. |
+| La cookie no se guarda | En local usa `localhost`. En Render, `onrender.com` está en la Public Suffix List: el Blueprint fija `SameSite=None` + `Secure=true`; no lo cambies a `lax`. |
+| `tickets.company_id` viola NOT NULL | La cuenta no tiene empresa. Activa `HELPDESK_DEMO=1` o usa las cuentas demo. |
+| Recargar `/tickets` da 404 en Render | Falta el rewrite SPA en el Static Site; confirma el `routes` de `render.yaml`. |
+| La base expiró | PostgreSQL free dura 30 días. Crea una nueva y vuelve a desplegar. |
+| Cambié `DEV_*_PASSWORD` y no puedo entrar | La semilla reutiliza cuentas existentes sin cambiar su contraseña. Usa la del primer arranque o recrea la base (local: `down -v`). |
+| Los datos demo no aparecen | Revisa que `HELPDESK_DEMO=1` y que los logs de arranque no reporten credenciales demo faltantes. |
 
-## Limitaciones conocidas
+---
 
-- El entorno de demostración es **local**: no hay despliegue en nube ni servidor
-  académico. La URL `http://localhost:8080` es accesible desde la máquina donde
-  se ejecuta Docker.
-- Sin SMTP configurado, las invitaciones no llegan por correo (RO-02).
-- En el equipo donde se preparó esta entrega había CLI de Docker pero **sin
-  daemon y sin compose v2**; la sintaxis del compose se validó con
-  `docker-compose config -q`, pero no se pudo ejecutar CP-13/CP-14/CP-16. Ver
-  `MEMORY.md` antes de afirmar el arranque.
+## 9. Limitaciones conocidas
 
-## Flujo de ramas y entrega
+- Render free: el Web Service se duerme a los 15 minutos y PostgreSQL expira a
+  los 30 días de creado. Para una demo académica, crea la base al inicio del
+  periodo de uso.
+- Sin SMTP configurado, las invitaciones por correo no se envían (`RO-02`). El
+  flujo de invitación funciona, pero el enlace no llega.
+- La semilla demo está pensada para demostración; no debe usarse con datos
+  reales.
+- En el equipo de desarrollo original Docker no tenía daemon operativo; el
+  camino PostgreSQL se validó con una instancia local real, no con Compose.
 
-- `develop` es la rama de integración; cada historia sale de `develop` como
-  `feature/<HU>-<descripcion>` y se integra con PR **contra `develop`**.
-- `main` solo recibe versiones estables; nunca se abre un PR directo contra `main`.
+---
 
-## Estructura
+## 10. Estructura y flujo de ramas
 
-- `backend/app/`: FastAPI con módulos `identity`, `tickets`, `assignment`, `sla` y
-  `companies`, cada uno con capas `domain`, `application`, `infrastructure` e
-  `interface`.
-- `backend/Dockerfile` y `frontend/Dockerfile`: imágenes del MVP.
-- `infra/docker-compose.yml`: PostgreSQL + API + frontend.
+- `backend/app/`: módulos `identity`, `tickets`, `assignment`, `sla` y
+  `companies`, con capas `domain`, `application`, `infrastructure` e `interface`.
+- `backend/scripts/seed_demo_identity.py`, `seed_demo_tickets.py` y
+  `start_server.py`: semilla idempotente de la empresa, cuentas y tickets demo.
 - `frontend/`: SPA React + TypeScript.
+- `infra/docker-compose.yml`: PostgreSQL + API + frontend.
+- `render.yaml`: Blueprint de Render.
 - `specs/`: especificaciones, planes y tareas por historia.
 - `MEMORY.md`: memoria viva del proyecto.
 
-## Forma de trabajo
-
-Flujo Spec-Driven Development: especificación → plan → tareas → implementación →
-verificación. Ver `AGENTS.md` y `docs/constitution.md`.
+Flujo: `develop` es la rama de integración; cada historia sale como
+`feature/<HU>-<descripcion>` y se integra con PR **contra `develop`**. `main`
+solo recibe versiones estables; nunca se abre un PR directo contra `main`.

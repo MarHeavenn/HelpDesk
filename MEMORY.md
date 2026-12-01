@@ -15,14 +15,47 @@
   y retorno del mismo actor. Docker Engine no respondió al intentar repetir
   la prueba; se inició Docker Desktop, sin verificar disponibilidad posterior.
   Healthcheck/Compose quedan a cargo de compañeros; no declarar despliegue listo.
+
+## Estado actual (2026-11-30, HU-26 despliegue)
+- Rama `fix/HU-26-validacion-integral-y-despliegue-del-mvp` con `origin/develop`
+  fusionado; se adopta la semilla existente (`scripts/seed_demo_identity.py`,
+  `seed_demo_tickets.py`, `start_server.py`, migración 013, `HELPDESK_DEMO=1`)
+  y se descarta la semilla paralela `app/demo_seed.py`.
+- `render.yaml`: `deskhelp-mvp-{api,web,db}`, Python 3.12, migraciones + `start_server`,
+  `HELPDESK_DEMO=1`, rewrite SPA, `SameSite=None` (onrender.com está en la PSL) y
+  contraseñas `DEV_*_PASSWORD` sin valores por defecto.
+- Validación real con PostgreSQL 16 en `55432`: migraciones 001–013, empresa
+  `Empresa Demo HelpDesk`, 4 cuentas y 4 tickets; reinicio conserva datos y no
+  duplica la semilla; `/health`, login, listado, alta (201), empresas y dashboard
+  SLA (`total_evaluated=4`, 50 %) verificados.
+- Backend `2022 passed / 465 skipped`; frontend `464/464`, lint y build verdes;
+  `docker-compose config` válido; YAML validado con `js-yaml`.
+- PR #35 integrado en `develop`; `main` promovida (merge `da4a239`, árbol igual a
+  `develop`). CI `46567844242` en verde y `Deploy` ejecutado con éxito pero **sin
+  desplegar**: no hay Deploy Hooks ni cuenta de Render, solo avisos.
+- Despliegue en Render creado por el titular (Blueprint `exs-dc741lk0916s73egk5o0`).
+  Comprobado desde fuera: web `https://deskhelp-mvp-web.onrender.com` → 200 (SPA);
+  API `https://deskhelp-mvp-api.onrender.com/health` → 200 `{"status":"ok"}`,
+  `/openapi.json` 200, `/api/auth/me` y `/api/tickets` → 401 sin sesión, login inválido
+  → 401, clave corta → 422. **No verificado**: login con las cuentas demo (las
+  contraseñas las define el titular) y `/health` tardó en responder 404 al principio
+  (servicio despertando). Consulta de solo lectura por API de Render (2026-12-01):
+  Blueprint `in_sync` con rama `develop`; API `deskhelp-mvp-api` (Python, rama `main`)
+  y web `deskhelp-mvp-web` (estático) en `live` con commit `ebeb3f8`; BD
+  `deskhelp-mvp-db` `available`, plan free, **expira 2026-12-31**. Variables de la API
+  verificadas por nombre (contraseñas sin leer). Deploy automático: el workflow usa
+  la API de Render (sin hooks) con entorno GitHub `production` (secreto `RENDER_API_KEY`,
+  variables de IDs de servicio, `HEALTH_URL`, `WEB_URL`); PR #36 integrado y workflow
+  `Deploy` verificado (run 46575731775 en verde, ambos servicios `live` en `4e6d60b`). La clave API se pasó en el chat: no se
+  guarda en el repo; conviene rotarla.
+
+## Historial
 - Recorrido navegador contra Compose aislado `helpdeskverify1129`: cliente
   creó ticket, admin asignó, técnico fijó prioridad, comentó, progresó,
   resolvió y cerró; cliente vio estado/comentario y marcó aviso leído.
-  SQL confirmó Cerrado/Alta/asignado, 1 comentario y 5 avisos. Defecto:
-  al cambiar técnico→cliente, la pantalla mostró brevemente notificaciones
-  cacheadas de la sesión anterior hasta completar la nueva consulta; corregir
-  aislamiento de caché antes de entregar. Web healthcheck sigue unhealthy;
-  no se ha probado reinicio ni cerrado revisión independiente.
+  SQL confirmó Cerrado/Alta/asignado, 1 comentario y 5 avisos. El defecto de
+  caché entre sesiones se corrigió en `e7d51f4` (`SessionQueryClientProvider`)
+  junto con el healthcheck web.
 - D.3 implementada: `HELPDESK_DEMO=1` activa semilla; arranque normal sin ella,
   contraseñas demo sin valores por defecto. SQL demo/arranque 11 aprobadas.
   Compose aislado `helpdeskverify1129` construyó y db/API sanas; migraciones
@@ -148,6 +181,14 @@
 - HU-17 hecha (RF-165–178): solicitante mínimo, filtro SLA y aislamiento de cuatro listados; docs consolidados, PostgreSQL limitado.
 - HU-17 y HU-26 comparten RF-165–RF-172: citar HU + RF, sin renumerar.
 - Stash `backup-before-develop-sync-HU17-20261125`; agentes/config locales preservados.
+- Fix HU-26 (RF-167/RF-168/RF-171) en `fix/HU-26-validacion-integral-y-despliegue-del-mvp`
+  desde `origin/develop`: cache de React Query por sesión (`SessionQueryClientProvider`
+  con `key`), `/health` de nginx + healthcheck web, seed de tickets demo solo en
+  memoria y dependencias frontend sin vulnerabilidades (Vite 8, Vitest 5,
+  React Router 7, plugin-react 6, typescript-eslint 8; build en Node 22).
+  Frontend 464/464, lint y
+  build verdes; backend 2020 passed/385 skipped; `docker-compose config` válido.
+  Docker daemon ausente: no se afirmó arranque real de contenedores.
 
 ## Decisiones y reglas
 - `companies` posee catálogo/contacto/estado; `identity` cuentas/invitaciones;
@@ -167,7 +208,8 @@
   55432/8000/8080; HTTP `/health`, `/` y `/login` respondieron 200.
   Override externo `C:\Users\nicom\AppData\Local\Temp\opencode\helpdesk-local-no-seed.yml`:
   omite seed antiguo (tickets sin empresa → NOT NULL) y healthcheck web usa 127.0.0.1.
-  Usar ambos `-f` al levantar; YAML original intacto. Arranque ejecutó runner de
+  Esas dos correcciones ya están en el YAML/dev_server: no hace falta el override.
+  Arranque ejecutó runner de
   migraciones en BD local; backup previo externo `helpdesk_before_local_restart_20261127_223003.dump`.
   Volumen `infra_pgdata` conservado; no se restablecieron contraseñas ni se validó login.
   No fixtures destructivas sobre demo: SQL en esquema propio, sin public en path.

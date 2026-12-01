@@ -1,12 +1,28 @@
 # Memoria del proyecto
+
+## Estado actual (2026-11-30, HU-26 despliegue)
+- Rama `fix/HU-26-validacion-integral-y-despliegue-del-mvp` con `origin/develop`
+  fusionado; se adopta la semilla existente (`scripts/seed_demo_identity.py`,
+  `seed_demo_tickets.py`, `start_server.py`, migración 013, `HELPDESK_DEMO=1`)
+  y se descarta la semilla paralela `app/demo_seed.py`.
+- `render.yaml`: `deskhelp-mvp-{api,web,db}`, Python 3.12, migraciones + `start_server`,
+  `HELPDESK_DEMO=1`, rewrite SPA, `SameSite=None` (onrender.com está en la PSL) y
+  contraseñas `DEV_*_PASSWORD` sin valores por defecto.
+- Validación real con PostgreSQL 16 en `55432`: migraciones 001–013, empresa
+  `Empresa Demo HelpDesk`, 4 cuentas y 4 tickets; reinicio conserva datos y no
+  duplica la semilla; `/health`, login, listado, alta (201), empresas y dashboard
+  SLA (`total_evaluated=4`, 50 %) verificados.
+- Backend `2024 passed / 385 skipped`; frontend `464/464`, lint y build verdes.
+- **No hay despliegue real todavía**: faltan cuenta/Blueprint de Render, secretos y
+  verificación de `/health` público. No afirmar lo contrario.
+
+## Historial
 - Recorrido navegador contra Compose aislado `helpdeskverify1129`: cliente
   creó ticket, admin asignó, técnico fijó prioridad, comentó, progresó,
   resolvió y cerró; cliente vio estado/comentario y marcó aviso leído.
-  SQL confirmó Cerrado/Alta/asignado, 1 comentario y 5 avisos. Defecto:
-  al cambiar técnico→cliente, la pantalla mostró brevemente notificaciones
-  cacheadas de la sesión anterior hasta completar la nueva consulta; corregir
-  aislamiento de caché antes de entregar. Web healthcheck sigue unhealthy;
-  no se ha probado reinicio ni cerrado revisión independiente.
+  SQL confirmó Cerrado/Alta/asignado, 1 comentario y 5 avisos. El defecto de
+  caché entre sesiones se corrigió en `e7d51f4` (`SessionQueryClientProvider`)
+  junto con el healthcheck web.
 - D.3 implementada: `HELPDESK_DEMO=1` activa semilla; arranque normal sin ella,
   contraseñas demo sin valores por defecto. SQL demo/arranque 11 aprobadas.
   Compose aislado `helpdeskverify1129` construyó y db/API sanas; migraciones

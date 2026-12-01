@@ -81,3 +81,12 @@ def notify_ticket_event(
         repository.add(notification)
         created.append(notification)
     return created
+
+
+def persist_ticket_event(conn, **event):
+    """Escribe avisos en la transacción del cambio, sin publicarlos antes del commit."""
+    class TransactionNotifications:
+        def add(self, notification):
+            InMemoryNotificationRepository().add(notification, conn)
+
+    return notify_ticket_event(**event, notifications=TransactionNotifications())

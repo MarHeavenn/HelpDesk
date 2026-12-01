@@ -51,12 +51,11 @@ def mark_notification_read(
     if not is_valid_uuid_format(notification_id):
         raise NotificationNotFoundError(NOTIFICATION_NOT_FOUND_MESSAGE)
 
-    notification = notifications.find_by_id(notification_id)
-    if notification is None or notification.recipient_id != actor_id:
+    notification = notifications.mark_read(
+        notification_id, actor_id, now if now is not None else datetime.now(timezone.utc)
+    )
+    if notification is None:
         raise NotificationNotFoundError(NOTIFICATION_NOT_FOUND_MESSAGE)
-
-    if notification.read_at is None:
-        notification.read_at = now if now is not None else datetime.now(timezone.utc)
     return notification
 
 
@@ -71,9 +70,4 @@ def mark_all_notifications_read(
     usuarios.
     """
     read_at = now if now is not None else datetime.now(timezone.utc)
-    updated = 0
-    for notification in notifications.list_by_recipient(actor_id):
-        if notification.read_at is None:
-            notification.read_at = read_at
-            updated += 1
-    return updated
+    return notifications.mark_all_read(actor_id, read_at)

@@ -1,5 +1,205 @@
 # Tareas HU-26 — Validación integral y despliegue del MVP
 
+## D–E — demo y validación (detalle aprobado)
+
+- [x] **D.1. Identidad demo segura.** DEMO-1/2/3/4/5/6.
+  Pruebas primero en PostgreSQL aislado: empresa, administradores de plataforma
+  y de empresa, técnico y cliente; repetir sin cambiar credenciales/estado;
+  rechazar roles o empresas incompatibles sin tocar datos ajenos.
+  Implementada como semilla SQL aislada aún no conectada al arranque: 13
+  pruebas SQL/composición aprobadas; 21 pruebas en memoria aprobadas y 2
+  omitidas. No cambia contraseñas ni reactiva cuentas. D.2–3 siguen pendientes.
+- [x] **D.2. Tickets demo duraderos.** DEMO-3/4, PERSIST-7.
+  Pruebas primero: identidad explícita por ticket demo, creación transaccional,
+  reinicio con progreso preservado y conflicto sin apropiarse de tickets ajenos.
+  No deduplicar tickets ordinarios por título ni inventar historial anterior.
+  Migración 013 identifica solo tickets nuevos de la semilla; lote y
+  asignaciones comparten transacción. Proceso nuevo conserva progreso, título
+  ordinario no se apropia, conflictos y fallo de commit revierten. Pruebas SQL
+  demo: 8 aprobadas; aún no conectada al arranque ni aplicada a base operativa.
+- [x] **D.3. Entrada demo y configuración.** DEMO-6/7, RF-168/169.
+  Pruebas primero: semilla solo en modo demo, variables sin contraseñas por
+  defecto en repositorio y errores claros de configuración. Conservar inicio
+  ordinario sin semilla.
+  `HELPDESK_DEMO=1` activa las semillas; modo ordinario no las ejecuta.
+  Compose sin contraseñas demo predeterminadas; 11 pruebas focalizadas pasan.
+- [ ] **E.1. Compose aislado y reinicio.** RF-165/168/171, PERSIST-1–8.
+  Con proyecto y volumen nuevos aislados, verificar migraciones, servicios
+  sanos, login/flujo y segunda ejecución conservando datos. No tocar ni borrar
+  volúmenes existentes; si el aislamiento falla, detener y documentar.
+  Intento aislado `helpdeskverify1129`: db/API sanas, migraciones 001–013 y
+  login empresarial con 4 tickets; web responde HTTP 200, pero healthcheck
+  `localhost` falla y Compose devuelve error. No acredita reinicio ni cierre.
+  La corrección del healthcheck figura fuera de alcance en la spec y requiere
+  aprobación explícita del cambio. Volumen aislado conservado.
+- [ ] **E.2. Cierre de demo.** RF-166/167/170/172.
+  Ejecutar regresiones y smoke apropiados, documentar pasos y límites reales;
+  incluir resultado de revisión B.IV. No declarar despliegue público ni uso
+  productivo, ni afirmar pruebas no ejecutadas.
+
+## C — SLA y notificaciones (aprobado en alcance por el usuario)
+
+- [x] **C.1. Configuración SLA persistente.** PERSIST-1/5/6/8.
+  Pruebas primero: actualización atómica, valores iniciales, reinicio, fallo
+  SQL y objetivo congelado. Hecho cuando lecturas y escrituras reales son
+   persistentes sin cambiar contratos ni rellenar historia.
+  Evidencia: migración 011 aislada, política global y empresarial persistentes,
+  fallo de commit, HTTP y proceso nuevo; 6 pruebas SQL focalizadas, 139
+  pruebas de SLA en memoria y suite HU-26 SQL previa de 454 aprobadas.
+  Migración 011 no aplicada a la base activa.
+- [x] **C.2. Notificaciones y lectura persistentes.** PERSIST-1/4/6/8.
+  Pruebas primero: destinatario/empresa, marcado idempotente, orden, rollback
+  y lectura entre procesos. Hecho cuando PostgreSQL conserva los datos y las
+  operaciones de lectura afectan solo al destinatario.
+  Migración 012 aislada y repositorio SQL; HTTP y proceso nuevo conservan
+  lectura, rechazo de destinatario ajeno y rollback. 32 SQL focalizadas y
+  62 pruebas en memoria aprobadas. Dedupe y publicación integrada siguen
+  pendientes de verificación en C.3–4; 012 no aplicada a base operativa.
+- [x] **C.3. Alertas y deduplicación.** PERSIST-4/6/8.
+  Pruebas primero: deduplicación concurrente y tras reinicio y aislamiento de
+  empresa; hecho cuando la clave se asegura atómicamente sin perder eventos.
+  Índice único y `ON CONFLICT`: carrera entre conexiones y HTTP, proceso
+  nuevo, aislamiento y fallo de commit; 9 pruebas SQL focalizadas aprobadas.
+- [x] **C.4. Integración y regresión.** PERSIST-1/4/5/6/8.
+  Pruebas HTTP de extremo a extremo y fallo de commit; regresión SQL y memoria.
+  Documentar garantías reales de publicación de notificaciones y limitaciones.
+  - Avisos persistidos en la transacción de asignación, estado o reapertura;
+    fallo de commit revierte ticket, historial y avisos. Focalizadas SQL 49
+    aprobadas; regresión memoria 2019 aprobadas/455 omitidas. Suite HU-26 SQL
+    468 aprobadas/1 fallida por Windows 10048, caso fallido repetido y aprobado.
+    Repetición de suite HU-26 SQL: 469 aprobadas; prueba HTTP adicional en
+    proceso nuevo aprobada dentro de 13 focalizadas. No migrada a public.
+
+## B.IV — composición y cierre de B (detalle aprobado)
+
+El usuario aprobó trabajar el bloque completo de forma compacta para una demo
+universitaria. No aplicar migraciones a la base activa ni reiniciar servicios.
+
+- [ ] **B.IV.1. Composición y fronteras.** PERSIST-1/2/3/6/8.
+  - Tests primero: contratos, composición de adaptadores y ausencia de acceso
+    entre tablas de módulos; verificar DTO y aislamiento de empresa.
+  - Hecho cuando las pruebas focalizadas SQL aisladas y de fronteras pasan,
+    sin introducir dependencias ni modificar datos operativos.
+  - QA independiente encontró que el escaneo de propiedad omite las tablas
+    `ticket_assignments` y `ticket_modifications`; ampliar antes de cerrar.
+  - Ajustado el escaneo para ambas y `sla_global_policy`; falta nueva revisión.
+- [x] **B.IV.2. Consumidores HU-17 y HU-18.** PERSIST-2/3/5 parcial/8.
+  - Tests primero: ciclo completo de ticket SQL y lectura de listados y métricas
+    por HTTP en dos empresas, incluyendo resolución y objetivo conservado.
+  - Hecho cuando DTO, permisos, conteos y muestras reflejan cambios confirmados
+    sin inferir datos históricos; registrar cualquier limitación de SLA.
+  - HTTP SQL con dos empresas: prioridad, resolución, listado, métricas,
+    cierre y reapertura. Focalizadas B.IV/composición/proceso nuevo: 15
+    aprobadas. Políticas SLA persistentes siguen fuera de B.
+- [ ] **B.IV.3. Proceso nuevo e integración A+B.** PERSIST-1/2/3/6/8.
+  - Tests primero: HTTP con autenticación nueva y lectura en proceso separado
+    de ticket y fuentes persistidas, sin seed ni caché.
+  - Hecho cuando las fuentes y contratos se verifican en esquema aislado,
+    las pruebas A+B pasan sin skips y se documentan huellas y residuos.
+  - Prueba ampliada: proceso nuevo relee detalle/listado/comentarios/historial,
+    métricas, resolución y objetivo; después reabre. Verificación focalizada
+    con regresión de cierre legado: 34 aprobadas. Falta revisión independiente.
+- [ ] **B.IV.4. Puertas y cierre parcial.** RF-165/167/171 parciales.
+  - Hecho cuando regresión general, frontend, lint y build tienen resultados
+    reales; revisión independiente y matriz de cobertura identifican hallazgos,
+    omisiones y límites. C–E no se declaran completados ni se despliega.
+  - Frontend offline 461 aprobadas/43 archivos, lint y build correctos; primera
+    invocación `npm` bloqueada por PowerShell, repetida con `npm.cmd`. Persisten
+    pendientes de cierre la revisión independiente y las huellas/residuos SQL.
+
+## B.III — asignaciones, comentarios e historial (detalle aprobado)
+
+Orden de dependencia; pruebas primero en esquema PostgreSQL aislado.
+
+- [x] **B.III.1. Migración de fuentes del historial.** PERSIST-3/6.
+  - Hecho cuando instalación, actualización y repetición preservan el legado;
+    no se inventan asignaciones ni orden histórico de comentarios existentes.
+  - `010_ticket_history_sources.sql`: tabla de asignaciones y orden solo para
+    comentarios nuevos. Instalación, actualización y repetición probadas en
+    esquema aislado; SQL HU-26 425 aprobadas, memoria 2019/411 omitidas.
+    No aplicada a la base operativa; adaptadores y flujo siguen pendientes.
+- [x] **B.III.2. Registro SQL de asignaciones.** PERSIST-1/3/6.
+  - Hecho cuando escrituras y lecturas entre instancias respetan orden,
+    transacción externa y rollback; memoria solo mediante seam explícito.
+  - Registro con PostgreSQL y seam explícito. Pruebas SQL focalizadas: 32
+    aprobadas (incluyen historial y modificaciones); regresión de memoria:
+    2019 aprobadas / 417 omitidas. El endpoint de asignación aún no coordina
+    ticket y registro; corresponde a B.III.3. Migración no aplicada a `public`.
+- [x] **B.III.3. Asignación y reasignación atómicas.** PERSIST-2/3/6/8.
+  - Hecho cuando ticket y registro se confirman juntos tras revalidar permisos;
+    no-op, carreras y fallos no generan eventos ni avisos falsos.
+  - SQL coordinado bajo bloqueo; HTTP con sesiones reales prueba roles,
+    reasignación, no-op concurrente, cierre entre autorización y bloqueo y
+    rollback al fallar el commit sin notificaciones. SQL focalizado: 38
+    aprobadas; regresión de asignación en memoria: 111 aprobadas.
+- [x] **B.III.4. Repositorio SQL de comentarios.** PERSIST-1/3/6/8.
+  - Hecho cuando conserva autor, contenido y fecha, ordena registros nuevos y
+    preserva comentarios antiguos y sus restricciones de empresa.
+  - Repositorio SQL con transacción externa, rollback y seam de memoria.
+    SQL focalizado 21 aprobadas; regresión memoria 40 aprobadas. Los empates
+    entre comentarios heredados no tienen orden histórico conocido. La
+    autorización bajo bloqueo del alta queda pendiente en B.III.5.
+- [x] **B.III.5. Alta autorizada de comentarios.** PERSIST-1/3/6/8.
+  - Hecho cuando se revalida el ticket bloqueado y se prueban HTTP, permisos,
+    carrera con cierre/reasignación y rollback.
+  - HTTP con sesiones reales y revalidación bajo bloqueo: roles, empresa,
+    cierre y retirada de asignación antes del bloqueo, fallo de commit y
+    rollback. SQL focalizado 22 aprobadas; regresión memoria 37 aprobadas.
+- [x] **B.III.6. Historial y regresión integrada.** PERSIST-1/3/6/8.
+  - Hecho cuando una instancia nueva consulta por HTTP las fuentes confirmadas
+    con orden y visibilidad vigentes, y pasan las suites SQL y de memoria.
+  - Proceso Python nuevo con sesión real lee historial HTTP SQL de creación,
+    asignación, prioridad, estado y comentarios; roles y empresa verificados.
+    Suite HU-26 SQL: 448 aprobadas; suite general en memoria: 2019 aprobadas,
+    434 omitidas. No se caracterizó el legado operativo: si existen empates
+    heredados se desconoce su orden y se debe detener la validación del legado.
+
+## B.II — mutaciones y ciclo de vida (detalle aprobado)
+
+Una tarea por vez, pruebas primero, SQL aislado y evidencia real. Cada tarea
+se divide antes de ejecutarla si excede 20–30 minutos.
+
+- [x] **B.II.1. Registro persistente de modificaciones.** PERSIST-3/6/8.
+  - Tests primero: migración incremental, repetición, preservación legacy,
+    orden y rollback en conexión externa. Hecho cuando el adaptador registra y
+    lee modificaciones confirmadas sin borrar datos ni inventar historial.
+  - Migración `009_ticket_modifications.sql` y adaptador SQL; 5 pruebas aisladas
+    aprobadas (instancias, rollback, repetición, legacy y fallo SQL); conjunto
+    de tickets SQL 75 aprobadas; regresión anterior 2019 aprobadas / 388 omitidas.
+    No se ha aplicado la migración a la base operativa; cambios aún transitorios.
+- [x] **B.II.2. Coordinación y bloqueo del ticket.** PERSIST-2/6/8.
+  - Tests primero: relectura con bloqueo entre conexiones, rollback y fallo de
+    commit. Hecho cuando la operación comparte transacción y no pisa campos
+    ajenos ni publica efectos antes de confirmar.
+  - `find_by_id_for_update` bloquea y relee; `ticket_transaction` coordina
+    conexión propia o externa, sin publicar callbacks externos sin confirmación.
+    Pruebas SQL: 12 aprobadas, incluyendo fallo real de commit, rollback y
+    callback post-commit. SQL focalizado acumulado: 72 aprobadas; regresión
+    en memoria: 2019 aprobadas y 397 omitidas. Composición HTTP pendiente B.II.5.
+- [x] **B.II.3. Cambio persistente de prioridad.** PERSIST-1/2/3/6.
+  - Tests primero: cambio efectivo, no-op, errores y carreras. Hecho cuando
+    ticket y registro se confirman o revierten juntos y otra instancia los ve.
+  - Caso de uso SQL probado en esquema aislado: cambio, no-op, aislamiento,
+    fallo de commit y dos cambios concurrentes. Conjunto SQL 76 aprobadas;
+    regresión memoria 2019 aprobadas / 401 omitidas. El router aún no lo usa:
+    composición HTTP se realiza en B.II.5.
+- [x] **B.II.4. Estado, resolución y reapertura.** PERSIST-1/2/3/5/6.
+  - Tests primero: transiciones, objetivo congelado, reapertura, no-op y errores.
+    Hecho cuando la operación y su registro son atómicos y sobreviven al reinicio.
+  - Casos de uso SQL: estado, resolución, cierre y reapertura; no-op, transición
+    inválida y fallo de commit sin notificar. Conjunto SQL focalizado: 79
+    aprobadas; memoria: 2019 aprobadas / 404 omitidas. La composición en los
+    endpoints sigue pendiente de B.II.5.
+- [x] **B.II.5. Composición HTTP y regresión.** PERSIST-1/2/3/6/8.
+  - Tests primero: HTTP por rol, rollback, concurrencia y notificación post-commit.
+    Hecho cuando pasan las pruebas SQL aisladas, A+B.I, regresión en memoria y
+    los resultados y límites quedan documentados; B.III–E permanecen abiertos.
+  - Endpoints de prioridad, estado y reapertura conectados en modo SQL. HTTP con
+    sesiones reales verifica roles, empresa, carrera y fallo de commit sin
+    aviso. SQL HU-26: 422 aprobadas; memoria completa: 2019 aprobadas / 408
+    omitidas. Tras añadir la aserción de aviso, focalizada SQL: 23 aprobadas.
+    No se ha aplicado la migración a la base operativa; B.III–E siguen abiertos.
+
 Orden de dependencia. Cada tarea deja evidencia verificable; no se declara una
 prueba como superada sin su salida o captura.
 

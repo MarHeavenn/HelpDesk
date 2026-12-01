@@ -12,9 +12,10 @@ cuerpo se lee en una dependencia declarada al final para que 401, 404 y
 
 from fastapi import APIRouter, Depends, HTTPException
 
+from app.infrastructure.db import postgres_configured
 from app.modules.identity.interface.dependencies import get_current_user
 from app.modules.identity.interface.users_contract import get_user_summary
-from app.modules.tickets.application.create_comment import create_comment
+from app.modules.tickets.application.create_comment import create_comment, create_persistent_comment
 from app.modules.tickets.application.create_ticket import (
     TicketValidationError,
 )
@@ -116,12 +117,20 @@ def create_comment_endpoint(
     genera el sistema (RF-61, RF-70).
     """
     try:
-        comment = create_comment(
-            ticket=ticket,
-            body=payload.body,
-            author_id=current["id"],
-            comments=get_ticket_comment_repository(),
-        )
+        if postgres_configured():
+            comment = create_persistent_comment(
+                ticket_id=ticket.id, body=payload.body, actor_id=current["id"],
+                actor_role=current["role"], actor_company_id=current.get("company_id"),
+            )
+        else:
+            comment = create_comment(
+                ticket=ticket, body=payload.body, author_id=current["id"],
+                comments=get_ticket_comment_repository(),
+            )
+    except TicketNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except TicketClosedError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     except TicketValidationError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return _comment_response(comment)

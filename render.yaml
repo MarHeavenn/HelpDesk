@@ -21,9 +21,9 @@ services:
     branch: main
     rootDir: backend
     buildCommand: pip install -r requirements.txt
-    # dev_server aplica migraciones, siembra el tenant demo (si
-    # HELPDESK_SEED_DEMO=1) y arranca uvicorn.
-    startCommand: python dev_server.py
+    # Aplica migraciones y arranca; si HELPDESK_DEMO=1 siembra empresa,
+    # cuentas y tickets demo antes de aceptar trafico.
+    startCommand: python -m migrations.run && exec python -m scripts.start_server
     healthCheckPath: /health
     autoDeployTrigger: 'off'
     envVars:
@@ -31,7 +31,7 @@ services:
         value: 3.12.7
       - key: HOST
         value: 0.0.0.0
-      - key: HELPDESK_SEED_DEMO
+      - key: HELPDESK_DEMO
         value: '1'
       - key: DATABASE_URL
         fromDatabase:
@@ -43,10 +43,10 @@ services:
         value: 'true'
       - key: SESSION_COOKIE_SAMESITE
         value: none # onrender.com está en la Public Suffix List: API y web son sitios distintos
-      - key: DEV_PLATFORM_PASSWORD
-        sync: false
       - key: DEV_ADMIN_PASSWORD
-        sync: false
+        sync: false # administrador de plataforma (admin@helpdesk.dev)
+      - key: DEV_COMPANY_ADMIN_PASSWORD
+        sync: false # administrador de la empresa demo
       - key: DEV_TECH_PASSWORD
         sync: false
       - key: DEV_CLIENT_PASSWORD

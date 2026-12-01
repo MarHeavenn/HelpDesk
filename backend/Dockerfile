@@ -14,6 +14,5 @@ COPY . .
 
 EXPOSE 8000
 
-# Las migraciones se aplican antes de sembrar las cuentas demo; dev_server
-# siembra usando repositorios que ya consultan las tablas.
-CMD ["sh", "-c", "python -m migrations.run && python dev_server.py"]
+# La semilla solo se ejecuta si HELPDESK_DEMO=1.
+CMD ["sh", "-c", "python -m migrations.run && exec python -m scripts.start_server"]

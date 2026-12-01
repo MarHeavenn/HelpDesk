@@ -67,3 +67,37 @@ def reopen_ticket(
             new_value=OPEN_STATUS,
         )
     return ticket
+
+
+def reopen_persistent_ticket(
+    *, ticket_id: str, actor_id: str, actor_role: str,
+    actor_company_id: str | None, now: datetime | None = None,
+    notify: Callable[..., object] | None = None,
+    persist_notifications: Callable[..., object] | None = None,
+) -> Ticket:
+    """Reabre e inscribe el cambio de forma atómica; notifica tras confirmar."""
+    from app.modules.tickets.application.get_reopenable_ticket import get_reopenable_ticket
+    from app.modules.tickets.application.persistent_ticket_support import (
+        LockedTicketRepository, TransactionModificationLog,
+    )
+    from app.modules.tickets.infrastructure.ticket_repository import InMemoryTicketRepository
+    from app.modules.tickets.infrastructure.ticket_transaction import ticket_transaction
+
+    events = []
+    with ticket_transaction(ticket_id) as (locked, conn):
+        ticket = get_reopenable_ticket(
+            ticket_id=ticket_id, actor_role=actor_role,
+            actor_company_id=actor_company_id, tickets=LockedTicketRepository(locked),
+        )
+        updated = reopen_ticket(
+            ticket, actor_id, TransactionModificationLog(conn), now,
+            notify=lambda **event: events.append(event),
+        )
+        InMemoryTicketRepository().save_status(updated, conn)
+        if persist_notifications is not None:
+            for event in events:
+                persist_notifications(conn, **event)
+    if notify is not None:
+        for event in events:
+            notify(**event)
+    return updated

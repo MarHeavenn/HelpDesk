@@ -34,7 +34,7 @@ del frontend; para la demo conviene fijarla a `https://deskhelp-mvp-api.onrender
 
 | Recurso | Nombre | Configuración |
 |---|---|---|
-| Web Service (Python) | `deskhelp-mvp-api` | `rootDir: backend`, aplica migraciones, siembra el tenant demo (`HELPDESK_SEED_DEMO=1`) y arranca `dev_server.py`; health `/health` |
+| Web Service (Python) | `deskhelp-mvp-api` | `rootDir: backend`, aplica migraciones, siembra la demo (`HELPDESK_DEMO=1`) y arranca `scripts.start_server`; health `/health` |
 | Static Site | `deskhelp-mvp-web` | compila `frontend/` y publica `frontend/dist`; rewrite `/* → /index.html` |
 | Postgres | `deskhelp-mvp-db` | plan `free`, `DATABASE_URL` inyectada al API |
 
@@ -52,13 +52,13 @@ El Blueprint marca varias variables con `sync: false` (no se guardan en Git):
 | Variable | Dónde | Valor |
 |---|---|---|
 | `FRONTEND_ORIGINS` | `deskhelp-mvp-api` | `https://deskhelp-mvp-web.onrender.com` (o tu dominio, sin `/` final) |
-| `DEV_PLATFORM_PASSWORD` | `deskhelp-mvp-api` | Contraseña demo del administrador de plataforma |
-| `DEV_ADMIN_PASSWORD` | `deskhelp-mvp-api` | Contraseña demo del administrador de empresa |
+| `DEV_ADMIN_PASSWORD` | `deskhelp-mvp-api` | Contraseña del administrador de plataforma |
+| `DEV_COMPANY_ADMIN_PASSWORD` | `deskhelp-mvp-api` | Contraseña del administrador de la empresa demo |
 | `DEV_TECH_PASSWORD` | `deskhelp-mvp-api` | Contraseña demo del técnico |
 | `DEV_CLIENT_PASSWORD` | `deskhelp-mvp-api` | Contraseña demo del cliente |
 
-Si no defines las contraseñas demo, `dev_server.py` genera unas aleatorias y las
-imprime en los logs; la cuenta se reutiliza en arranques posteriores.
+No hay contraseñas demo por defecto: si falta una, el arranque falla y lo indica
+en los logs. Define las cuatro antes del primer deploy.
 
 El backend ya soporta `SESSION_COOKIE_SECURE=true` y `SameSite=None`. `onrender.com`
 está en la **Public Suffix List**, así que `deskhelp-mvp-api.onrender.com` y

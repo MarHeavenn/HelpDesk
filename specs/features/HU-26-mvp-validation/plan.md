@@ -1,5 +1,118 @@
 # Plan HU-26 — Validación integral y despliegue del MVP
 
+## Propuesta D–E — demo universitaria y validación de Compose
+
+Detalle aprobado por el usuario. La semilla de `dev_server.py` crea hoy
+tickets sin `company_id`, mientras la base lo exige; además busca tickets demo
+por título y el Compose proporciona contraseñas predeterminadas. D debe crear
+una empresa y dos administradores con los perfiles aprobados, asociar solamente
+cuentas demo compatibles y conservar credenciales, estados y progreso. Las
+identidades de tickets demo se registrarán explícitamente, sin deduplicar
+tickets ordinarios por título. Los conflictos abortarán sin reasignar cuentas.
+El arranque ordinario no debe ejecutar la semilla demo.
+
+E verificará instalación limpia y reinicio en almacenamiento **nuevo y
+aislado**, sin recrear ni migrar los contenedores o volúmenes operativos.
+Se comprobarán salud, login y flujo principal; después se documentarán comandos,
+variables, resultados y limitaciones. No publicar ni desplegar en nube. La
+ejecución sobre la base activa o el despliegue real requiere autorización
+separada.
+
+## Bloque C — SLA y notificaciones persistentes (alcance de demo)
+
+El usuario pidió continuar después de B.IV. La configuración SLA debe leerse
+de PostgreSQL sin alterar objetivos congelados; los valores iniciales solo
+corresponden a ámbitos sin configuración guardada. Notificaciones y marcas de
+lectura requieren persistencia y deduplicación atómica entre procesos; conservar
+visibilidad y contratos existentes. Los errores SQL no recurren a memoria.
+Antes de integrar efectos con transacciones de tickets, comprobar fallos de
+commit para evitar tanto avisos falsos como éxito silencioso con datos perdidos.
+Ensayos en esquemas aislados y relectura desde proceso nuevo; no migrar `public`.
+
+## Propuesta B.IV — composición y cierre parcial de B
+
+Detalle aprobado para una demo universitaria. Validar fronteras entre módulos y DTO,
+consumidores HU-17/HU-18 sobre mutaciones SQL confirmadas, proceso nuevo sin
+caché y puertas A+B/compatibilidad. Tests SQL solo en esquemas aislados, sin
+migrar ni modificar la base activa. Preservar datos heredados sin inferencias;
+si su compatibilidad exige decidir un orden o un objetivo no demostrable,
+detener y consultar. La validación independiente debe registrar cobertura y
+omisiones; no equivale a validar C–E, datos demo ni despliegue.
+
+## Propuesta detallada B.III — asignaciones, comentarios e historial
+
+Estado: detalle aprobado por el usuario; implementación en curso para
+completar PERSIST-1/2/3/6/8. La lectura y escritura
+actuales de asignaciones y comentarios usan repositorios en memoria; el
+historial se deriva de esas fuentes y del registro de modificaciones.
+
+1. **Esquema:** migración incremental para asignaciones con secuencia de
+   registro y orden técnico para comentarios nuevos. Conservar filas antiguas,
+   sus fechas y las restricciones existentes. No inventar orden histórico
+   para comentarios antiguos con la misma fecha; si aparece ese caso al
+   caracterizar el legado, detener la validación y documentar la limitación.
+2. **Infraestructura:** `tickets` persiste y relee sus asignaciones y
+   comentarios usando la conexión compartida; el adaptador de memoria sigue
+   siendo explícito. No leer tablas internas de `identity` o `sla`.
+3. **Aplicación:** cada asignación o comentario relee el ticket bajo bloqueo,
+   revalida empresa, rol, técnico asignado y estado, y confirma la operación en
+   una transacción. La asignación guarda ticket y registro juntos; los no-ops
+   no crean historia. Los avisos se publican solo después del commit.
+4. **Interfaz e historial:** conservar las rutas, códigos y contratos; el
+   historial sigue derivándose de sus fuentes persistentes, sin crear eventos
+   históricos ficticios ni un nuevo contrato HTTP.
+5. **Pruebas:** primero pytest con PostgreSQL real en esquema aislado, dos
+   empresas, sesiones reales y dos conexiones; cubrir instalación,
+   actualización, rollback, fallo de commit, concurrencia, autorización,
+   relectura en instancia nueva y orden de historial. Después regresión completa
+   y registro de omisiones. No aplicar migraciones a la base activa durante
+   estas pruebas ni declarar que B.III cubre políticas SLA o notificaciones.
+
+Alternativas descartadas: guardar cambios solo en caché pierde datos al
+reiniciar; transacciones separadas pueden registrar asignaciones sin ticket;
+asignar orden arbitrario a datos antiguos fabricaría trazabilidad.
+
+## Propuesta detallada B.II — mutaciones persistentes (2026-11-28)
+
+Estado: **detalle aprobado por el usuario**, pendiente de implementación.
+El usuario autorizó la secuencia general y datos de prueba locales; esto no
+autoriza borrar datos existentes ni aplicar migraciones a la base activa sin
+revisión.
+
+**Alcance:** PERSIST-1/2/3/6/8 y PERSIST-5 parcial. Persistir prioridad, estado
+y reapertura con su registro de modificación, manteniendo los contratos HTTP,
+permisos, estados, fechas y objetivo SLA. B.I ya suministra lectura/alta SQL;
+no asumir que un objeto leído de PostgreSQL se persiste al mutarlo.
+
+**Diseño:** en `tickets/infrastructure`, añadir una migración incremental para
+el registro de modificaciones y operaciones SQL con conexión compartida.
+La aplicación coordina una transacción con bloqueo de la fila del ticket,
+relectura y revalidación; actualiza solo los campos de la operación y registra
+el cambio en la misma transacción. No-ops y rechazos no escriben. El router
+compone dependencias y conserva la precedencia de errores. En memoria se mantiene
+el seam explícito. Los callbacks de notificación se ejecutan únicamente tras
+confirmar la transacción propia; con transacción externa se requiere un mecanismo
+explícito de post-commit, sin publicar al liberar un savepoint.
+
+**Alternativas descartadas:** persistir el objeto leído antes del bloqueo puede
+pisar cambios concurrentes; confirmar ticket y registro por separado deja
+operaciones parciales; publicar notificaciones antes del commit comunica cambios
+revertidos. B.II no introduce outbox ni pretende durabilidad de notificaciones:
+esa garantía pertenece al bloque posterior de notificaciones.
+
+**Pruebas y seguridad:** pruebas primero con PostgreSQL real en esquema aislado
+del helper HU-26, sin acceso destructivo a `public`; cubrir migración repetible,
+lectura por otra conexión, rollback y fallo de commit, transacción externa,
+concurrencia, permisos y HTTP. Ejecutar la regresión de A+B.I y la suite general
+en memoria por separado. No reconstruir fechas ni objetivos históricos ausentes.
+Ante una condición de legado que requiera inferencias, detener y consultar.
+
+**Orden:** B.II.1 registro/migración; B.II.2 coordinación transaccional;
+B.II.3 prioridad; B.II.4 estado y reapertura; B.II.5 composición HTTP y
+validación integral. Los detalles y puertas están en `tasks.md`. B.III–E y
+la semilla multitenant siguen pendientes; este bloque no cierra la conexión
+completa ni autoriza despliegue.
+
 Estado: aprobado
 
 Spec base: `specs/features/HU-26-mvp-validation/spec.md` (RF-165 a RF-172).

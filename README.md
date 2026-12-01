@@ -17,22 +17,22 @@ la cuenta de Render (sección 3).
 
 ## 1. Cuentas de demostración
 
-La semilla demo crea una empresa (`Clínica Demo`), cuatro cuentas y cuatro
+La semilla demo crea una empresa (`Empresa Demo HelpDesk`), cuatro cuentas y cuatro
 tickets con distintos estados de SLA. Se ejecuta de forma idempotente al arrancar
-la API cuando `HELPDESK_SEED_DEMO=1`.
+la API cuando `HELPDESK_DEMO=1`.
 
 | Rol | Correo | Para qué sirve |
 | --- | --- | --- |
-| Administrador de plataforma | `plataforma@helpdesk.dev` | Crear y administrar empresas |
-| Administrador de empresa | `admin@helpdesk.dev` | Panel, asignación, SLA y cierre |
+| Administrador de plataforma | `admin@helpdesk.dev` | Crear y administrar empresas |
+| Administrador de empresa | `admin.empresa@helpdesk.dev` | Panel, asignación, SLA y cierre |
 | Técnico | `tecnico@helpdesk.dev` | Prioridad, progreso, comentarios y resolución |
 | Cliente | `cliente@helpdesk.dev` | Crear tickets y ver solo los suyos |
 
-La contraseña es la que definas en `DEV_*_PASSWORD` (local y Render). Si no la
-defines, el backend genera una aleatoria y la imprime en la consola/logs.
+La contraseña es la que definas en `DEV_*_PASSWORD` (local y Render). No hay
+contraseñas por defecto: si falta alguna, el arranque falla con un mensaje claro.
 
 > La semilla es solo para demostración. En un entorno con datos reales usa
-> `HELPDESK_SEED_DEMO=0`.
+> `HELPDESK_DEMO=0`.
 
 ---
 
@@ -50,7 +50,7 @@ Cuando el Blueprint esté creado (sección 3), las URLs son:
 1. Abre la aplicación.
 2. Si el plan es `free`, la primera carga puede tardar ~50 s porque Render
    duerme el servicio tras 15 minutos sin tráfico. Espera y recarga.
-3. Entra con `admin@helpdesk.dev` y la contraseña definida al desplegar.
+3. Entra con `admin.empresa@helpdesk.dev` y la contraseña definida al desplegar.
 4. Recorre: Panel → Tickets → Notificaciones → Empresas.
 
 Si cambiaste los nombres en `render.yaml`, usa las URLs que te muestre Render.
@@ -108,12 +108,12 @@ Git. Complétalas en el asistente o en **Dashboard → servicio → Environment*
 | Variable | Servicio | Valor |
 | --- | --- | --- |
 | `FRONTEND_ORIGINS` | API | `https://deskhelp-mvp-web.onrender.com` (sin `/` final) |
-| `DEV_PLATFORM_PASSWORD` | API | Contraseña para `plataforma@helpdesk.dev` |
-| `DEV_ADMIN_PASSWORD` | API | Contraseña para `admin@helpdesk.dev` |
+| `DEV_ADMIN_PASSWORD` | API | Contraseña para `admin@helpdesk.dev` (plataforma) |
+| `DEV_COMPANY_ADMIN_PASSWORD` | API | Contraseña para `admin.empresa@helpdesk.dev` |
 | `DEV_TECH_PASSWORD` | API | Contraseña para `tecnico@helpdesk.dev` |
 | `DEV_CLIENT_PASSWORD` | API | Contraseña para `cliente@helpdesk.dev` |
 
-El resto lo inyecta el Blueprint: `DATABASE_URL`, `HELPDESK_SEED_DEMO=1`,
+El resto lo inyecta el Blueprint: `DATABASE_URL`, `HELPDESK_DEMO=1`,
 `SESSION_COOKIE_SECURE=true`, `SESSION_COOKIE_SAMESITE=none` y `VITE_API_URL`.
 
 ### 3.5 Verificar el despliegue
@@ -155,8 +155,8 @@ Requiere Docker con daemon en ejecución y `docker compose` v2 (o
 ```powershell
 # 1. Configuración local (sin secretos en el repositorio)
 Copy-Item .env.example infra\.env
-# Edita infra\.env y define POSTGRES_PASSWORD (obligatoria).
-# Opcional: cambia DEV_*_PASSWORD; por defecto son Demo12345.
+# Edita infra\.env: define POSTGRES_PASSWORD y las cuatro DEV_*_PASSWORD.
+# HELPDESK_DEMO=1 (valor del ejemplo) siembra la empresa y las cuentas demo.
 
 # 2. Construir y arrancar PostgreSQL, API y frontend
 docker compose -f infra\docker-compose.yml up --build -d
@@ -208,8 +208,13 @@ python -m venv .venv
 python -m pip install -r backend\requirements.txt
 cd backend
 $env:DATABASE_URL = "postgresql://postgres:TU_PASSWORD@127.0.0.1:5432/helpdesk"
-$env:HELPDESK_SEED_DEMO = "1"
-..\.venv\Scripts\python.exe dev_server.py
+$env:HELPDESK_DEMO = "1"
+$env:DEV_ADMIN_PASSWORD = "Demo12345"
+$env:DEV_COMPANY_ADMIN_PASSWORD = "Demo12345"
+$env:DEV_TECH_PASSWORD = "Demo12345"
+$env:DEV_CLIENT_PASSWORD = "Demo12345"
+..\.venv\Scripts\python.exe -m migrations.run
+..\.venv\Scripts\python.exe -m scripts.start_server
 ```
 
 En otra terminal:
@@ -240,7 +245,8 @@ npm run dev
 ```
 
 Credenciales: `admin@helpdesk.dev`, `tecnico@helpdesk.dev`,
-`cliente@helpdesk.dev`, contraseña `Demo12345` (o la generada en consola).
+`cliente@helpdesk.dev`. La contraseña se genera y aparece en la consola si no
+defines `DEV_*_PASSWORD` (por ejemplo, `Demo12345`).
 
 ---
 
@@ -283,11 +289,11 @@ pushes a `develop` y `main`; publica imágenes en GHCR solo al hacer push a
 | Login responde 401 | Contraseña distinta a la definida en `DEV_*_PASSWORD`. |
 | Error de CORS en el navegador | `FRONTEND_ORIGINS` debe ser exactamente la URL del sitio, sin `/` final. |
 | La cookie no se guarda | En local usa `localhost`. En Render, `onrender.com` está en la Public Suffix List: el Blueprint fija `SameSite=None` + `Secure=true`; no lo cambies a `lax`. |
-| `tickets.company_id` viola NOT NULL | La cuenta no tiene empresa. Activa `HELPDESK_SEED_DEMO=1` o usa las cuentas demo. |
+| `tickets.company_id` viola NOT NULL | La cuenta no tiene empresa. Activa `HELPDESK_DEMO=1` o usa las cuentas demo. |
 | Recargar `/tickets` da 404 en Render | Falta el rewrite SPA en el Static Site; confirma el `routes` de `render.yaml`. |
 | La base expiró | PostgreSQL free dura 30 días. Crea una nueva y vuelve a desplegar. |
 | Cambié `DEV_*_PASSWORD` y no puedo entrar | La semilla reutiliza cuentas existentes sin cambiar su contraseña. Usa la del primer arranque o recrea la base (local: `down -v`). |
-| Los datos demo no aparecen | Revisa que `HELPDESK_SEED_DEMO=1` y que los logs muestren el tenant. |
+| Los datos demo no aparecen | Revisa que `HELPDESK_DEMO=1` y que los logs de arranque no reporten credenciales demo faltantes. |
 
 ---
 
@@ -309,8 +315,8 @@ pushes a `develop` y `main`; publica imágenes en GHCR solo al hacer push a
 
 - `backend/app/`: módulos `identity`, `tickets`, `assignment`, `sla` y
   `companies`, con capas `domain`, `application`, `infrastructure` e `interface`.
-- `backend/app/demo_seed.py`: semilla idempotente del tenant demo (empresa,
-  cuentas y tickets).
+- `backend/scripts/seed_demo_identity.py`, `seed_demo_tickets.py` y
+  `start_server.py`: semilla idempotente de la empresa, cuentas y tickets demo.
 - `frontend/`: SPA React + TypeScript.
 - `infra/docker-compose.yml`: PostgreSQL + API + frontend.
 - `render.yaml`: Blueprint de Render.

@@ -125,7 +125,9 @@ def test_list_returns_only_own_tickets_with_summary_fields():
             "priority",
             "status",
             "assignee",
+            "sla",
             "created_at",
+            "requester",
         }
         assert "description" not in item
         assert "requester_id" not in item

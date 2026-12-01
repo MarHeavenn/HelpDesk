@@ -8,6 +8,7 @@ env/
 # Variables de entorno
 .env
 .env.*
+!.env.example
 
 # React / Node
 node_modules/
@@ -18,6 +19,7 @@ coverage/
 # Archivos generados
 *.log
 .codegraph/
+graphify-out/
 .DS_Store
 Thumbs.db
 

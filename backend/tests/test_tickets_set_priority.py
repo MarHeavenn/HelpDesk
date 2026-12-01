@@ -71,7 +71,10 @@ DETAIL_FIELDS = {
     "priority",
     "status",
     "assignee",
+    "requester",
+    "sla",
     "created_at",
+    "resolved_at",
     "requester_id",
 }
 
@@ -352,7 +355,10 @@ def test_put_priority_by_management_role_returns_full_updated_ticket(role):
     assert body["description"] == "Descripcion"
     assert body["priority"] == "Alta"
     assert body["status"] == OPEN_STATUS
-    assert body["assignee"] is None
+    if role == "tecnico":
+        assert body["assignee"] == {"id": actor.id, "name": actor.name}
+    else:
+        assert body["assignee"] is None
     assert body["created_at"] == created["created_at"]
     assert body["requester_id"] == requester["id"]
     # El registro no aparece en la respuesta (RF-26).
@@ -533,8 +539,12 @@ def test_put_priority_on_closed_ticket_returns_409_without_change_or_record():
     created = _create_ticket()
     _provision_and_login()
 
-    closed = api.put(f"/api/tickets/{created['id']}/status", json={"status": "Cerrado"})
-    assert closed.status_code == 200
+    closed = None
+    for status in ("En progreso", "Resuelto", "Cerrado"):
+        closed = api.put(
+            f"/api/tickets/{created['id']}/status", json={"status": status}
+        )
+        assert closed.status_code == 200, closed.text
     assert closed.json()["status"] == "Cerrado"
     records_before = get_ticket_modification_log().count()
 
@@ -548,7 +558,7 @@ def test_put_priority_on_closed_ticket_returns_409_without_change_or_record():
     stored = get_ticket_repository().find_by_id(created["id"])
     assert stored.status == "Cerrado"
     assert stored.priority is None
-    assert get_ticket_modification_log().count() == records_before == 1
+    assert get_ticket_modification_log().count() == records_before == 3
 
 
 # --- T6 / RF-30: sin sesion valida -> 401 ---

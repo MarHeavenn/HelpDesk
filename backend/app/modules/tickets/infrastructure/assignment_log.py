@@ -16,6 +16,11 @@ estado vigente: es interno y no se expone por ninguna operacion publica
 ni forma parte de las respuestas de ticket.
 """
 
+from uuid import UUID
+
+from psycopg.pq import TransactionStatus
+
+from app.infrastructure.db import connection, in_memory_fallback_enabled, postgres_configured
 from app.modules.tickets.domain.entities import AssignmentRecord
 
 
@@ -25,9 +30,26 @@ class InMemoryAssignmentLog:
     def __init__(self) -> None:
         self._records: list[AssignmentRecord] = []
 
-    def add(self, record: AssignmentRecord) -> None:
+    def add(self, record: AssignmentRecord, conn=None) -> None:
         """Anade un registro al final; nunca sobreescribe ni elimina."""
-        self._records.append(record)
+        if conn is None and not postgres_configured():
+            self._require_memory()
+            self._records.append(record)
+            return
+        if conn is None:
+            with connection() as owned:
+                self.add(record, owned)
+            return
+        if conn.info.transaction_status == TransactionStatus.IDLE:
+            conn.execute("BEGIN")
+        with conn.transaction():
+            conn.execute(
+                """INSERT INTO ticket_assignments
+                   (ticket_id, previous_assignee_id, new_assignee_id, actor_id, assigned_at)
+                   VALUES (%s, %s, %s, %s, %s)""",
+                (record.ticket_id, record.previous_assignee_id, record.new_assignee_id,
+                 record.actor_id, record.assigned_at),
+            )
 
     def list_by_ticket(self, ticket_id: str) -> list[AssignmentRecord]:
         """Registros del ticket, en orden de alta.
@@ -35,17 +57,46 @@ class InMemoryAssignmentLog:
         Devuelve una lista vacia si el ticket no tiene registros. La
         lectura no altera el registro.
         """
+        if postgres_configured():
+            try:
+                ticket_id = str(UUID(ticket_id))
+            except (ValueError, TypeError, AttributeError):
+                return []
+            with connection() as conn:
+                rows = conn.execute(
+                    """SELECT ticket_id::text AS ticket_id,
+                              previous_assignee_id::text AS previous_assignee_id,
+                              new_assignee_id::text AS new_assignee_id,
+                              actor_id::text AS actor_id, assigned_at
+                       FROM ticket_assignments WHERE ticket_id=%s
+                       ORDER BY registration_order""",
+                    (ticket_id,),
+                ).fetchall()
+            return [AssignmentRecord(**row) for row in rows]
+        self._require_memory()
         return [
             record for record in self._records if record.ticket_id == ticket_id
         ]
 
     def count(self) -> int:
         """Numero de registros almacenados de todos los tickets."""
+        if postgres_configured():
+            with connection() as conn:
+                return conn.execute("SELECT count(*) AS total FROM ticket_assignments").fetchone()["total"]
+        self._require_memory()
         return len(self._records)
 
     def clear(self) -> None:
         """Vacia el registro (apoyo para pruebas)."""
+        if postgres_configured():
+            raise RuntimeError("clear solo está disponible en el seam de memoria")
+        self._require_memory()
         self._records.clear()
+
+    @staticmethod
+    def _require_memory() -> None:
+        if not in_memory_fallback_enabled():
+            raise RuntimeError("Configura PostgreSQL o habilita el seam de memoria")
 
 
 _assignments = InMemoryAssignmentLog()

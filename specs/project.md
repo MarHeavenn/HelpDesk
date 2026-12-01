@@ -17,7 +17,7 @@ Aplicación web para gestionar solicitudes de soporte mediante tickets: ciclo de
 - `identity`: usuarios y autenticación (soporta HU-01).
 - `tickets`: creación y consulta de tickets (HU-02), prioridad y estado (HU-03) y asignación de tickets a técnicos (HU-04); núcleo del sistema.
 - `assignment`: políticas futuras de asignación (capacidad, turnos, colas); la asignación de tickets se implementa en `tickets` (D1 de HU-04).
-- `sla`: tiempos de SLA por prioridad y control de cumplimiento (soporta HU-05).
+- `sla`: tiempos de SLA por prioridad, control de cumplimiento y configuración administrable (soporta HU-05 y HU-14).
 
 Detalle en las secciones 3.3 y 4 del documento general.
 
@@ -38,6 +38,31 @@ Detalle en las secciones 3.3 y 4 del documento general.
 
 - HU-01 (registro e inicio de sesión): ver `specs/features/HU-01-authentication/spec.md`.
 - HU-02 (crear y consultar tickets): ver `specs/features/HU-02-tickets/spec.md` (plan y tareas aprobados; T1-T8 en verde).
-- HU-03 (prioridad y estado del ticket): ver `specs/features/HU-03-priority-status/` (implementada y validada; PR a `develop` pendiente).
-- HU-04 (asignar tickets a técnicos): ver `specs/features/HU-04-assignment/` (implementada y validada localmente; PR a `develop` pendiente).
-- HU-05 a HU-20: definidas en el documento general (secciones 2 y 4); carpetas aún no creadas.
+- HU-03 (prioridad y estado del ticket): ver `specs/features/HU-03-priority-status/` (implementada y validada en `develop`).
+- HU-04 (asignar tickets a técnicos): ver `specs/features/HU-04-assignment/` (implementada y validada en `develop`).
+- HU-05 (configurar y controlar SLA por prioridad): ver `specs/features/HU-05-sla/` (implementada y validada en `develop`).
+- HU-06 (gestionar información y detalle del ticket): ver `specs/features/HU-06-ticket-detail/` (implementada y validada en `develop`).
+- HU-07 (registrar seguimiento y comentarios del ticket): ver `specs/features/HU-07-ticket-comments/` (implementada y validada en `develop`).
+- HU-08 (gestionar ciclo de vida del ticket): ver `specs/features/HU-08-ticket-lifecycle/` (implementada y validada en `develop`).
+- HU-09 (registrar historial y trazabilidad del ticket): ver `specs/features/HU-09-ticket-history/` (implementada y validada en `develop`).
+- HU-10 (alertas SLA): ver `specs/features/HU-10-sla-alerts/` (implementada y validada en `develop`).
+- HU-14 (configuración de SLA): ver `specs/features/HU-14-sla-config/` (implementada y validada en `develop`).
+- HU-15 (notificaciones de tickets): ver `specs/features/HU-15-ticket-notifications/` (implementada; RF-144 a RF-155).
+- HU-16 (notificaciones de SLA): ver `specs/features/HU-16-sla-breach-notifications/` (implementación en validación; RF-156 a RF-164).
+- HU-11 (dashboard de tickets): ver `specs/features/HU-11-tickets-dashboard/` (spec, plan y tareas aprobadas; en implementación; RF-81 a RF-92).
+- HU-12 (dashboard de cumplimiento de SLA): ver `specs/features/HU-12-sla-dashboard/` (spec, plan y tareas aprobadas; en implementación; RF-93 a RF-104).
+- HU-20 (frontend del MVP): ver `specs/frontend-mvp/` (spec, plan y tareas aprobados).
+- HU-21 (estructura visual y navegación): ver `specs/features/HU-21-frontend-shell/` (spec, plan y tareas aprobadas; RF-69 a RF-80).
+- HU-24 (paneles visuales y componentes de alertas): ver
+  `specs/features/HU-24-visual-panels-alerts/` (implementada y validada; RF-124 a
+  RF-132). Señal de SLA reutilizable, panel de alertas y KPI con cifra real.
+- HU-26 (validación integral y despliegue del MVP): ver
+  `specs/features/HU-26-mvp-validation/` (spec, plan y tareas aprobados; RF-165 a
+  RF-172). Antes HU-20-mvp-validation; despliegue local con Docker y validación
+  del flujo completo más los módulos nuevos.
+- CI/CD (ejercicios de la clase 10, no tarjeta Trello): ver
+  `specs/features/CI-CD-github/` y `docs/ci-cd.md`. Workflows de GitHub Actions,
+  publicación en GHCR y despliegue en Render free (20 días) preparados; crear la
+  cuenta/configurar secretos y verificar ejecución real pendiente.
+- HU-17 (búsqueda y filtrado de tickets): ver `specs/features/HU-17-ticket-search-filtering/` (implementada; RF-165–RF-178; validación con límites de entorno en `tasks.md`). Sus identificadores RF-165–RF-172 coinciden con los de HU-26: citar siempre la HU junto al RF; esta integración no renumera requisitos aprobados.
+- HU-18 (métricas de gestión de soporte): ver `specs/features/HU-18-support-management-metrics/` (spec/plan/tareas aprobados explícitamente; T1–T10 completadas; RF-179–RF-191). Todo el historial autorizado; SLA solo de finalizados evaluables con objetivo conservado, sin fallback de política vigente. Matriz RF y G/F verdes en `plan.md`/`tasks.md`; cierre documental con límites manuales/SQL explícitos. Pendiente revisión independiente final, navegador con datos reales y PostgreSQL autorizado; no se declara la spec validada.

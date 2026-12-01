@@ -20,6 +20,7 @@ cerrado.
 
 import json
 from collections.abc import Callable, Coroutine
+from datetime import datetime, timezone
 from email.message import Message
 from typing import Any, TypeVar
 
@@ -27,10 +28,16 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from pydantic import BaseModel, ValidationError
 
+from app.infrastructure.db import postgres_configured
 from app.modules.identity.interface.dependencies import get_current_user
+from app.modules.tickets.interface.dependencies import creatable_actor
 from app.modules.identity.interface.technicians_contract import (
+    get_technician_assignment_candidate,
     get_technician_summary,
 )
+from app.modules.identity.interface.users_contract import get_user_summary
+from app.modules.sla.domain.entities import TicketSlaSnapshot
+from app.modules.sla.interface.contract import get_ticket_sla
 from app.modules.tickets.application.assign_ticket import assign_ticket
 from app.modules.tickets.application.create_ticket import (
     TicketValidationError,
@@ -43,13 +50,25 @@ from app.modules.tickets.application.get_modifiable_ticket import (
     TicketClosedError,
     get_modifiable_ticket,
 )
+from app.modules.tickets.application.get_reopenable_ticket import (
+    TicketNotClosedError,
+    get_reopenable_ticket,
+)
 from app.modules.tickets.application.get_ticket import (
     TicketNotFoundError,
-    get_my_ticket,
+    get_ticket_detail,
 )
-from app.modules.tickets.application.list_tickets import list_my_tickets
-from app.modules.tickets.application.set_ticket_priority import set_ticket_priority
+from app.modules.tickets.application.list_all_tickets import list_all_tickets
+from app.modules.tickets.application.list_attention_tickets import (
+    list_attention_tickets,
+)
+from app.modules.tickets.application.list_tickets import list_visible_tickets
+from app.modules.tickets.application.notify_ticket_event import notify_ticket_event, persist_ticket_event
+from app.modules.tickets.application.reopen_ticket import reopen_ticket, reopen_persistent_ticket
+from app.modules.tickets.application.set_ticket_priority import set_ticket_priority, set_persistent_ticket_priority
 from app.modules.tickets.application.update_ticket_status import (
+    InvalidStatusTransitionError,
+    set_persistent_ticket_status,
     update_ticket_status,
 )
 from app.modules.tickets.domain.entities import Ticket
@@ -65,9 +84,12 @@ from app.modules.tickets.infrastructure.ticket_repository import (
 from app.modules.tickets.interface.schemas import (
     AssigneeResponse,
     CreateTicketRequest,
+    RequesterResponse,
     SetAssigneeRequest,
     SetPriorityRequest,
     SetStatusRequest,
+    SlaResponse,
+    SummaryRequesterResponse,
     TicketResponse,
     TicketSummaryResponse,
 )
@@ -76,18 +98,72 @@ router = APIRouter(prefix="/api/tickets", tags=["tickets"])
 
 
 def _assignee_response(ticket: Ticket) -> AssigneeResponse | None:
-    """Compone el tecnico responsable o `None` si el ticket no esta asignado.
+    """Compone una asignación ya autorizada sin reemplazar su proyección.
 
-    La entidad mantiene `assignee_id` y `assignee_name` siempre ambos
-    `None` o ambos con valor (D8); una proyeccion incompleta se trata como
-    no asignada para no inventar un nombre (RF-35.3).
+    El legado sin nombre usa el nombre actual por el contrato de identidad,
+    no la elegibilidad actual para asignar. No modifica el agregado ni
+    presenta ese nombre como histórico (HU-26 B.I.8).
     """
-    if ticket.assignee_id is None or ticket.assignee_name is None:
+    if ticket.assignee_id is None:
         return None
-    return AssigneeResponse(id=ticket.assignee_id, name=ticket.assignee_name)
+    name = ticket.assignee_name
+    if name is None:
+        user = get_user_summary(ticket.assignee_id)
+        if user is None:
+            raise RuntimeError("No se puede componer el nombre de la asignación conservada")
+        name = user.name
+    return AssigneeResponse(id=ticket.assignee_id, name=name)
 
 
-def _ticket_response(ticket: Ticket) -> TicketResponse:
+def _sla_response(
+    ticket: Ticket, now: datetime | None = None
+) -> SlaResponse | None:
+    """Compone el SLA del ticket o `None` si aun no tiene prioridad.
+
+    Delega en el contrato de `sla` con los datos que ese modulo necesita
+    (prioridad, creacion y resolucion), sin que `sla` conozca `Ticket`
+    (HU-05, RF-42, RF-44). `now` permite que un listado use un unico
+    instante de referencia; si falta, el contrato usa el reloj del sistema.
+    """
+    sla = get_ticket_sla(
+        TicketSlaSnapshot(
+            priority=ticket.priority,
+            created_at=ticket.created_at,
+            resolved_at=ticket.resolved_at,
+            resolved_target_minutes=ticket.resolved_target_minutes,
+        ),
+        now=now,
+    )
+    if sla is None:
+        return None
+    return SlaResponse(
+        target_minutes=sla.target_minutes,
+        started_at=sla.started_at.isoformat(),
+        due_at=sla.due_at.isoformat(),
+        elapsed_minutes=sla.elapsed_minutes,
+        remaining_minutes=sla.remaining_minutes,
+        status=sla.status,
+        near_due=sla.near_due,
+        breached=sla.breached,
+    )
+
+
+def _requester_response(ticket: Ticket) -> RequesterResponse | None:
+    """Compone la vista del solicitante o `None` si no se puede resolver.
+
+    Delegado al contrato de `identity` (HU-06, RF-53): `tickets` no accede
+    al repositorio de usuarios ni expone rol, credenciales o hash. Un
+    solicitante inexistente devuelve `None` sin romper el detalle.
+    """
+    user = get_user_summary(ticket.requester_id)
+    if user is None:
+        return None
+    return RequesterResponse(id=user.id, name=user.name, email=user.email)
+
+
+def _ticket_response(
+    ticket: Ticket, now: datetime | None = None
+) -> TicketResponse:
     """Serializa el ticket completo (fecha con offset UTC y microsegundos)."""
     return TicketResponse(
         id=ticket.id,
@@ -96,20 +172,37 @@ def _ticket_response(ticket: Ticket) -> TicketResponse:
         priority=ticket.priority,
         status=ticket.status,
         assignee=_assignee_response(ticket),
+        requester=_requester_response(ticket),
+        sla=_sla_response(ticket, now),
         created_at=ticket.created_at.isoformat(),
+        resolved_at=(
+            ticket.resolved_at.isoformat()
+            if ticket.resolved_at is not None
+            else None
+        ),
         requester_id=ticket.requester_id,
     )
 
 
-def ticket_summary(ticket: Ticket) -> TicketSummaryResponse:
-    """Serializa el resumen del listado (sin descripcion, RF-15, RF-35.1)."""
+def ticket_summary(
+    ticket: Ticket, now: datetime | None = None
+) -> TicketSummaryResponse:
+    """Compone un ticket ya autorizado, con solicitante mínimo (RF-175)."""
+    user = get_user_summary(ticket.requester_id)
+    requester = (
+        SummaryRequesterResponse(name=user.name)
+        if user is not None and isinstance(user.name, str)
+        else None
+    )
     return TicketSummaryResponse(
         id=ticket.id,
         title=ticket.title,
         priority=ticket.priority,
         status=ticket.status,
         assignee=_assignee_response(ticket),
+        sla=_sla_response(ticket, now),
         created_at=ticket.created_at.isoformat(),
+        requester=requester,
     )
 
 
@@ -129,6 +222,8 @@ def _modifiable_ticket(
             ticket_id=ticket_id,
             actor_role=current["role"],
             tickets=get_ticket_repository(),
+            actor_company_id=current.get("company_id"),
+            actor_id=current["id"],
         )
     except TicketNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
@@ -152,10 +247,35 @@ def _assignable_ticket(
             ticket_id=ticket_id,
             actor_role=current["role"],
             tickets=get_ticket_repository(),
+            actor_company_id=current.get("company_id"),
         )
     except TicketNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except TicketClosedError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+def _reopenable_ticket(
+    ticket_id: str,
+    current: dict = Depends(get_current_user),
+) -> Ticket:
+    """Resuelve el ticket que el actor puede reabrir (HU-08, RF-77).
+
+    Delega en `get_reopenable_ticket` (solo administrador y solo ticket
+    `Cerrado`) y traduce sus errores a HTTP: 404 uniforme para permiso,
+    formato o existencia; 409 si el ticket no esta cerrado. Al ser una
+    dependencia, `get_current_user` resuelve el 401 antes que todo.
+    """
+    try:
+        return get_reopenable_ticket(
+            ticket_id=ticket_id,
+            actor_role=current["role"],
+            tickets=get_ticket_repository(),
+            actor_company_id=current.get("company_id"),
+        )
+    except TicketNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except TicketNotClosedError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
@@ -278,6 +398,7 @@ def _json_body(
 _priority_body = _json_body(SetPriorityRequest)
 _status_body = _json_body(SetStatusRequest)
 _assignee_body = _json_body(SetAssigneeRequest)
+_create_body = _json_body(CreateTicketRequest)
 
 
 def _json_body_documentation(schema: type[BaseModel]) -> dict[str, Any]:
@@ -294,8 +415,8 @@ def _json_body_documentation(schema: type[BaseModel]) -> dict[str, Any]:
 
 @router.post("", response_model=TicketResponse, status_code=201)
 def create_ticket_endpoint(
-    payload: CreateTicketRequest,
-    current: dict = Depends(get_current_user),
+    current: dict = Depends(creatable_actor),
+    payload: CreateTicketRequest = Depends(_create_body),
 ) -> TicketResponse:
     """Crea un ticket del usuario autenticado (201) o rechaza con 422."""
     try:
@@ -304,6 +425,7 @@ def create_ticket_endpoint(
             description=payload.description,
             requester_id=current["id"],
             tickets=get_ticket_repository(),
+            company_id=current.get("company_id"),
         )
     except TicketValidationError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
@@ -314,12 +436,67 @@ def create_ticket_endpoint(
 def list_tickets_endpoint(
     current: dict = Depends(get_current_user),
 ) -> list[TicketSummaryResponse]:
-    """Lista los tickets propios, mas recientes primero (RF-15)."""
-    tickets = list_my_tickets(
-        requester_id=current["id"],
-        tickets=get_ticket_repository(),
-    )
-    return [ticket_summary(ticket) for ticket in tickets]
+    """Lista los tickets visibles para el rol y tenant de la sesión."""
+    try:
+        tickets = list_visible_tickets(
+            actor_id=current["id"],
+            actor_role=current["role"],
+            actor_company_id=current.get("company_id"),
+            tickets=get_ticket_repository(),
+        )
+    except TicketNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    # Un unico instante de referencia para todo el listado (HU-05).
+    now = datetime.now(timezone.utc)
+    return [ticket_summary(ticket, now) for ticket in tickets]
+
+
+@router.get("/requiring-attention", response_model=list[TicketSummaryResponse])
+def list_attention_tickets_endpoint(
+    current: dict = Depends(get_current_user),
+) -> list[TicketSummaryResponse]:
+    """Lista los tickets que requieren atencion por SLA (HU-10, RF-62, RF-63).
+
+    Declarada antes de `GET /{ticket_id}` para que la ruta estatica se case
+    primero y no capture `"requiring-attention"` como un `ticket_id`. El
+    `now` se calcula una sola vez y se comparte entre el filtro y la
+    serializacion (RF-69). Un cliente recibe 404 uniforme; sin sesion
+    valida, `get_current_user` responde 401 antes del handler (RF-63).
+    """
+    now = datetime.now(timezone.utc)
+    try:
+        tickets = list_attention_tickets(
+            actor_role=current["role"],
+            actor_company_id=current.get("company_id"),
+            tickets=get_ticket_repository(),
+            now=now,
+        )
+    except TicketNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return [ticket_summary(ticket, now) for ticket in tickets]
+
+
+@router.get("/all", response_model=list[TicketSummaryResponse])
+def list_all_tickets_endpoint(
+    current: dict = Depends(get_current_user),
+) -> list[TicketSummaryResponse]:
+    """Lista todos los tickets de la empresa (HU-23/RF-177).
+
+    Declarada antes de `GET /{ticket_id}` para que la ruta estatica se case
+    primero y no capture `"all"` como un `ticket_id`. Administrador, supervisor y
+    tecnico con empresa reciben datos; un cliente obtiene el 404 uniforme y, sin sesion
+    valida, `get_current_user` responde 401 antes del handler (RF-122).
+    """
+    now = datetime.now(timezone.utc)
+    try:
+        tickets = list_all_tickets(
+            actor_role=current["role"],
+            actor_company_id=current.get("company_id"),
+            tickets=get_ticket_repository(),
+        )
+    except TicketNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return [ticket_summary(ticket, now) for ticket in tickets]
 
 
 @router.get("/{ticket_id}", response_model=TicketResponse)
@@ -327,19 +504,22 @@ def get_ticket_endpoint(
     ticket_id: str,
     current: dict = Depends(get_current_user),
 ) -> TicketResponse:
-    """Detalle de un ticket propio (RF-16, RF-17).
+    """Detalle de un ticket visible para el actor (HU-02 y HU-06).
 
     `ticket_id` se declara como `str` (no `uuid.UUID`) para que un
-    identificador mal formado no devuelva 422 de FastAPI: el formato y la
-    propiedad se resuelven en la logica y se traducen aqui a 404. Sin
-    sesion valida, `get_current_user` responde 401 antes del handler
-    (precedencia 401 > 404, RF-18).
+    identificador mal formado no devuelva 422 de FastAPI: el formato, la
+    existencia y la visibilidad se resuelven en la logica y se traducen
+    aqui a 404. Un cliente solo ve sus tickets (HU-02); un tecnico o un
+    administrador ve cualquiera (HU-06, RF-51, RF-52). Sin sesion valida,
+    `get_current_user` responde 401 antes del handler (RF-57).
     """
     try:
-        ticket = get_my_ticket(
+        ticket = get_ticket_detail(
             ticket_id=ticket_id,
-            requester_id=current["id"],
+            actor_id=current["id"],
+            actor_role=current["role"],
             tickets=get_ticket_repository(),
+            actor_company_id=current.get("company_id"),
         )
     except TicketNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
@@ -352,8 +532,8 @@ def get_ticket_endpoint(
     openapi_extra=_json_body_documentation(SetPriorityRequest),
 )
 def set_priority_endpoint(
-    ticket: Ticket = Depends(_modifiable_ticket),
     current: dict = Depends(get_current_user),
+    ticket: Ticket = Depends(_modifiable_ticket),
     payload: SetPriorityRequest = Depends(_priority_body),
 ) -> TicketResponse:
     """Fija la prioridad de un ticket (RF-22) o rechaza con 422.
@@ -365,12 +545,20 @@ def set_priority_endpoint(
     la sesion, nunca del cuerpo (RF-24, RF-26).
     """
     try:
-        updated = set_ticket_priority(
-            ticket=ticket,
-            priority=payload.priority,
-            actor_id=current["id"],
-            modifications=get_ticket_modification_log(),
-        )
+        if postgres_configured():
+            updated = set_persistent_ticket_priority(
+                ticket_id=ticket.id, priority=payload.priority, actor_id=current["id"],
+                actor_role=current["role"], actor_company_id=current.get("company_id"),
+            )
+        else:
+            updated = set_ticket_priority(
+                ticket=ticket, priority=payload.priority, actor_id=current["id"],
+                modifications=get_ticket_modification_log(),
+            )
+    except TicketNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except TicketClosedError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     except TicketValidationError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return _ticket_response(updated)
@@ -382,25 +570,74 @@ def set_priority_endpoint(
     openapi_extra=_json_body_documentation(SetStatusRequest),
 )
 def set_status_endpoint(
-    ticket: Ticket = Depends(_modifiable_ticket),
     current: dict = Depends(get_current_user),
+    ticket: Ticket = Depends(_modifiable_ticket),
     payload: SetStatusRequest = Depends(_status_body),
 ) -> TicketResponse:
-    """Actualiza el estado de un ticket (RF-23) o rechaza con 422.
+    """Actualiza el estado de un ticket (HU-03 y HU-08) o rechaza con 409/422.
 
-    Mismas reglas de precedencia y autorizacion que la prioridad. HU-03 no
-    impone secuencia entre estados (RF-23); el ticket cerrado ya se ha
-    rechazado en `_modifiable_ticket` con 409 (RF-28).
+    Mismas reglas de precedencia y autorizacion que la prioridad. HU-08
+    impone el flujo de `STATUS_TRANSITIONS` (RF-71): una transicion no
+    permitida responde 409 `invalid status transition` (RF-73), mientras
+    que un valor fuera del catalogo o un cuerpo invalido responde 422. El
+    ticket cerrado ya se ha rechazado en `_modifiable_ticket` con 409
+    `ticket is closed` (RF-75); su unica salida es `POST /reopen`.
     """
     try:
-        updated = update_ticket_status(
-            ticket=ticket,
-            status=payload.status,
-            actor_id=current["id"],
-            modifications=get_ticket_modification_log(),
-        )
+        if postgres_configured():
+            updated = set_persistent_ticket_status(
+                ticket_id=ticket.id, status=payload.status, actor_id=current["id"],
+                actor_role=current["role"], actor_company_id=current.get("company_id"),
+                persist_notifications=persist_ticket_event,
+            )
+        else:
+            updated = update_ticket_status(
+                ticket=ticket, status=payload.status, actor_id=current["id"],
+                modifications=get_ticket_modification_log(), notify=notify_ticket_event,
+            )
+    except TicketNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except TicketClosedError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     except TicketValidationError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except InvalidStatusTransitionError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return _ticket_response(updated)
+
+
+@router.post(
+    "/{ticket_id}/reopen",
+    response_model=TicketResponse,
+)
+def reopen_ticket_endpoint(
+    ticket: Ticket = Depends(_reopenable_ticket),
+    current: dict = Depends(get_current_user),
+) -> TicketResponse:
+    """Reabre un ticket cerrado como administrador (HU-08, RF-76, RF-77).
+
+    La autorizacion (solo administrador, 404 uniforme) y el estado
+    `Cerrado` (409 `ticket is not closed`) se resuelven en
+    `_reopenable_ticket`. La operacion no requiere cuerpo y devuelve el
+    ticket completo en `Abierto`, con `resolved_at` descartado para que el
+    SLA se reanude (RF-80). Deja el registro `Cerrado` -> `Abierto` con el
+    responsable de la sesion y la fecha del sistema.
+    """
+    try:
+        if postgres_configured():
+            updated = reopen_persistent_ticket(
+                ticket_id=ticket.id, actor_id=current["id"], actor_role=current["role"],
+                actor_company_id=current.get("company_id"), persist_notifications=persist_ticket_event,
+            )
+        else:
+            updated = reopen_ticket(
+                ticket=ticket, actor_id=current["id"],
+                modifications=get_ticket_modification_log(), notify=notify_ticket_event,
+            )
+    except TicketNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except TicketNotClosedError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     return _ticket_response(updated)
 
 
@@ -410,8 +647,8 @@ def set_status_endpoint(
     openapi_extra=_json_body_documentation(SetAssigneeRequest),
 )
 def set_assignee_endpoint(
-    ticket: Ticket = Depends(_assignable_ticket),
     current: dict = Depends(get_current_user),
+    ticket: Ticket = Depends(_assignable_ticket),
     payload: SetAssigneeRequest = Depends(_assignee_body),
 ) -> TicketResponse:
     """Asigna o reasigna el tecnico de un ticket (RF-32, RF-33).
@@ -424,13 +661,33 @@ def set_assignee_endpoint(
     la sesion, nunca del cuerpo (RF-38).
     """
     try:
-        updated = assign_ticket(
-            ticket=ticket,
-            technician_id=payload.assignee_id,
-            actor_id=current["id"],
-            resolve_technician=get_technician_summary,
-            assignments=get_assignment_log(),
+        candidate = get_technician_assignment_candidate(
+            str(payload.assignee_id), current.get("company_id")
         )
+        if candidate is None:
+            raise HTTPException(status_code=404, detail="ticket not found")
+        if postgres_configured():
+            from app.modules.tickets.application.assign_ticket import assign_persistent_ticket
+
+            updated = assign_persistent_ticket(
+                ticket_id=ticket.id, technician_id=str(payload.assignee_id),
+                actor_id=current["id"], actor_role=current["role"],
+                actor_company_id=current.get("company_id"),
+                resolve_technician=lambda technician_id: get_technician_assignment_candidate(
+                    technician_id, current.get("company_id")
+                ),
+                persist_notifications=persist_ticket_event,
+            )
+        else:
+            updated = assign_ticket(
+                ticket=ticket, technician_id=str(payload.assignee_id),
+                actor_id=current["id"], resolve_technician=lambda technician_id: candidate,
+                assignments=get_assignment_log(), notify=notify_ticket_event,
+            )
+    except TicketNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except TicketClosedError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     except TicketValidationError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return _ticket_response(updated)

@@ -128,9 +128,30 @@ const NAV_ITEMS: readonly NavItem[] = [
   { label: strings.nav.account, to: '/cuenta/perfil', icon: 'account' },
 ]
 
+/**
+ * Secciones que el administrador de plataforma (sin empresa) no usa: la API
+ * no le devuelve tickets ni técnicos de ninguna empresa.
+ */
+const PLATFORM_ADMIN_HIDDEN_ROUTES: readonly AppRoute[] = [
+  '/tickets',
+  '/mis-tickets',
+  '/tickets/nuevo',
+  '/tecnicos',
+  '/sla',
+]
+
+/** Indica si la ruta queda fuera del alcance del administrador de plataforma. */
+export function isHiddenForPlatformAdmin(path: string): boolean {
+  return (PLATFORM_ADMIN_HIDDEN_ROUTES as readonly string[]).includes(path)
+}
+
 /** Ítems de navegación visibles para el rol. */
-export function navItems(role: Rol): NavItem[] {
-  return NAV_ITEMS.filter((item) => canView(role, item.to))
+export function navItems(role: Rol, platformAdmin = false): NavItem[] {
+  return NAV_ITEMS.filter(
+    (item) =>
+      canView(role, item.to) &&
+      !(platformAdmin && isHiddenForPlatformAdmin(item.to)),
+  )
 }
 
 /** Título legible de una ruta; las desconocidas usan el título de 404. */

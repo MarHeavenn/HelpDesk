@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 
 import { companiesApi, type CompaniesApi } from '@/api/companies.api'
 import { ApiError } from '@/api/httpClient'
+import { useAuth } from '@/context/AuthContext'
 
 export const companyKeys = {
   catalog: ['companies', 'catalog'] as const,
@@ -19,12 +20,20 @@ export function isMissingOwnCompany(error: unknown): boolean {
 }
 
 /** Empresa de la sesión; se consulta siempre para resolver el alcance. */
-export function useMyCompany(api: CompaniesApi = companiesApi) {
+export function useMyCompany(api: CompaniesApi = companiesApi, enabled = true) {
   return useQuery({
     queryKey: companyKeys.mine,
     queryFn: () => api.getMine(),
+    enabled,
     retry: false,
   })
+}
+
+/** Verdadero solo para el administrador de plataforma: rol administrador sin empresa. */
+export function usePlatformAdmin(): boolean {
+  const { user } = useAuth()
+  const company = useMyCompany(companiesApi, user?.role === 'administrador')
+  return user?.role === 'administrador' && isMissingOwnCompany(company.error)
 }
 
 /** Catálogo de plataforma; solo se consulta cuando el alcance lo permite. */

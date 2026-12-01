@@ -296,10 +296,10 @@ describe('rutas y guards', () => {
     ).toBeInTheDocument()
   })
 
-  it('explica al administrador sin empresa por qué no puede consultar tickets', async () => {
+  it('redirige al administrador de plataforma de /tickets a Empresas', async () => {
     renderRoute('/tickets', ADMIN)
-    expect(await screen.findByText('Los tickets pertenecen a una empresa')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Ir a Empresas' })).toHaveAttribute('href', '/empresas')
+    expect(await screen.findByRole('heading', { level: 1, name: 'Empresas' })).toBeInTheDocument()
+    expect(screen.queryByText('Los tickets pertenecen a una empresa')).not.toBeInTheDocument()
   })
 
   it('muestra la carga del armazón mientras valida la sesión', () => {

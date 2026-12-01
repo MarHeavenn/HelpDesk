@@ -11,7 +11,11 @@ import LoginPage from '@/pages/LoginPage'
 import NotFoundPage from '@/pages/NotFoundPage'
 import MyTicketsPage from '@/pages/MyTicketsPage'
 import NotificationsPage from '@/pages/NotificationsPage'
-import PlaceholderPage from '@/pages/PlaceholderPage'
+import SlaPage from '@/pages/SlaPage'
+import UsersPage from '@/pages/UsersPage'
+import EmptyState from '@/components/ui/EmptyState'
+import ErrorState from '@/components/ui/ErrorState'
+import { isMissingOwnCompany, useMyCompany } from '@/hooks/useCompanies'
 import ProfilePage from '@/pages/ProfilePage'
 import TicketsPage from '@/pages/TicketsPage'
 import TechniciansPage from '@/pages/TechniciansPage'
@@ -111,6 +115,26 @@ export function RequireRoutePermission() {
   return <Outlet />
 }
 
+function AdminTicketScope() {
+  const company = useMyCompany()
+  if (company.isPending) return <p role="status">Consultando empresa…</p>
+  if (isMissingOwnCompany(company.error)) {
+    return <EmptyState title="Los tickets pertenecen a una empresa"
+      message="Esta cuenta administra la plataforma. Para consultar o crear tickets, inicia sesión con una cuenta de empresa."
+      action={<Link className="text-primary underline" to="/empresas">Ir a Empresas</Link>} />
+  }
+  if (company.isError) {
+    return <ErrorState title="No se pudo consultar tu empresa" message="Inténtalo de nuevo."
+      retryLabel={strings.common.retry} onRetry={() => void company.refetch()} />
+  }
+  return <Outlet />
+}
+
+function TicketScope() {
+  const { user } = useAuth()
+  return user?.role === 'administrador' ? <AdminTicketScope /> : <Outlet />
+}
+
 export default function AppRoutes() {
   return (
     <Routes>
@@ -121,14 +145,17 @@ export default function AppRoutes() {
           <Route element={<RequireRoutePermission />}>
             <Route element={<RequireRole allow={STAFF_ROLES} />}>
             <Route path="/" element={<DashboardPage />} />
-            <Route path="/tickets" element={<TicketsPage />} />
           </Route>
 
-          <Route path="/mis-tickets" element={<MyTicketsPage />} />
-
+          <Route element={<TicketScope />}>
+            <Route element={<RequireRole allow={STAFF_ROLES} />}>
+              <Route path="/tickets" element={<TicketsPage />} />
+            </Route>
+            <Route path="/mis-tickets" element={<MyTicketsPage />} />
             <Route element={<RequireRole allow={CREATE_TICKET_ROLES} />}>
               <Route path="/tickets/nuevo" element={<CreateTicketPage />} />
             </Route>
+          </Route>
 
             <Route element={<RequireRole allow={['administrador', 'supervisor']} />}>
             <Route
@@ -137,13 +164,11 @@ export default function AppRoutes() {
             />
             <Route
               path="/sla"
-              element={<PlaceholderPage title={strings.routes.titles['/sla']} />}
+               element={<SlaPage />}
             />
             <Route
               path="/usuarios"
-              element={
-                <PlaceholderPage title={strings.routes.titles['/usuarios']} />
-              }
+              element={<UsersPage />}
             />
             </Route>
 

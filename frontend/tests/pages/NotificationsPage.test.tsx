@@ -8,7 +8,7 @@ import {
   buildNotification,
   createNotificationsApi,
 } from '../helpers/notificationFixtures'
-import { ADMIN, createAuthApi, renderApp } from '../helpers/renderApp'
+import { ADMIN, CLIENTE, createAuthApi, renderApp } from '../helpers/renderApp'
 
 describe('NotificationsPage', () => {
   it('muestra el listado con mensaje, ticket, actor y destinatario', async () => {
@@ -25,8 +25,8 @@ describe('NotificationsPage', () => {
     expect(within(list).getByText(/No puedo entrar/)).toBeInTheDocument()
     expect(within(list).getByText(/Carla Cliente/)).toBeInTheDocument()
     expect(
-      within(list).getByRole('button', { name: 'Marcar como leída' }),
-    ).toBeInTheDocument()
+      within(list).queryByRole('button', { name: 'Marcar como leída' }),
+    ).not.toBeInTheDocument()
   })
 
   it('marca una notificación como leída', async () => {
@@ -39,7 +39,7 @@ describe('NotificationsPage', () => {
     const api = createNotificationsApi({ markRead })
     const user = userEvent.setup()
 
-    renderApp(<NotificationsPage api={api} />, { user: ADMIN })
+    renderApp(<NotificationsPage api={api} />, { user: CLIENTE })
 
     await user.click(
       await screen.findByRole('button', { name: 'Marcar como leída' }),

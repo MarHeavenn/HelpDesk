@@ -37,11 +37,11 @@ function notFoundResponse(detail = 'company not found'): Response {
 
 let fetchMock: ReturnType<typeof vi.fn> | null = null
 
-function stubDashboardFetch(): void {
+function stubDashboardFetch(hasCompany = false): void {
   const mock = vi.fn(async (input: unknown) => {
     const url = String(input)
     if (url.includes('/api/companies/me')) {
-      return notFoundResponse()
+      return hasCompany ? jsonResponse({ id: 'empresa-demo' }) : notFoundResponse()
     }
     if (url.includes('/api/companies') || url.includes('/api/users/unassigned')) {
       return jsonResponse([])
@@ -49,6 +49,8 @@ function stubDashboardFetch(): void {
     if (url.includes('/api/technicians')) {
       return jsonResponse([])
     }
+    if (url.endsWith('/api/users')) return hasCompany ? jsonResponse([]) : notFoundResponse()
+    if (url.endsWith('/api/sla/policies')) return jsonResponse([{ priority: 'Alta', hours: 4 }])
     if (url.includes('/api/dashboard/sla')) {
       return jsonResponse(buildSlaDashboard())
     }
@@ -78,11 +80,11 @@ function companyRequests(): string[] {
     .filter((url) => url.includes('/api/companies') || url.includes('/api/users/unassigned'))
 }
 
-function renderRouteWith(api: ReturnType<typeof createAuthApi>, route: string) {
+function renderRouteWith(api: ReturnType<typeof createAuthApi>, route: string, hasCompany = false) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: 0 } },
   })
-  stubDashboardFetch()
+  stubDashboardFetch(hasCompany)
 
   return render(
     <QueryClientProvider client={queryClient}>
@@ -287,11 +289,17 @@ describe('rutas y guards', () => {
     ['/notificaciones', 'Notificaciones'],
     ['/cuenta/perfil', 'Mi perfil'],
   ])('renderiza la ruta %s', async (route, title) => {
-    renderRoute(route, ADMIN)
+    renderRouteWith(createAuthApi(ADMIN), route, true)
 
     expect(
       await screen.findByRole('heading', { level: 1, name: title }),
     ).toBeInTheDocument()
+  })
+
+  it('explica al administrador sin empresa por qué no puede consultar tickets', async () => {
+    renderRoute('/tickets', ADMIN)
+    expect(await screen.findByText('Los tickets pertenecen a una empresa')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Ir a Empresas' })).toHaveAttribute('href', '/empresas')
   })
 
   it('muestra la carga del armazón mientras valida la sesión', () => {

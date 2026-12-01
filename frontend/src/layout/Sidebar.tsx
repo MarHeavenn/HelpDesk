@@ -14,6 +14,7 @@ import {
 } from 'lucide-react'
 import { Link, NavLink } from 'react-router-dom'
 
+import { usePlatformAdmin } from '@/hooks/useCompanies'
 import { firstAllowedRoute, navItems, type NavIcon, type NavItem } from '@/lib/permissions'
 import { strings } from '@/lib/strings'
 import type { Rol } from '@/types/domain'
@@ -75,7 +76,8 @@ export function SidebarContent({
   role: Rol
   onNavigate?: () => void
 }) {
-  const items = navItems(role)
+  const platformAdmin = usePlatformAdmin()
+  const items = navItems(role, platformAdmin)
   const mainItems = items.filter((item) => item.to !== '/cuenta/perfil')
   const bottomItems = items.filter((item) => item.to === '/cuenta/perfil')
 

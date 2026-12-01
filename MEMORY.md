@@ -27,7 +27,10 @@
   Blueprint `in_sync` con rama `develop`; API `deskhelp-mvp-api` (Python, rama `main`)
   y web `deskhelp-mvp-web` (estático) en `live` con commit `ebeb3f8`; BD
   `deskhelp-mvp-db` `available`, plan free, **expira 2026-12-31**. Variables de la API
-  verificadas por nombre (contraseñas sin leer). La clave API se pasó en el chat: no se
+  verificadas por nombre (contraseñas sin leer). Deploy automático: el workflow usa
+  la API de Render (sin hooks) con entorno GitHub `production` (secreto `RENDER_API_KEY`,
+  variables de IDs de servicio, `HEALTH_URL`, `WEB_URL`); PR #36 integrado y workflow
+  `Deploy` verificado (run 46575731775 en verde, ambos servicios `live` en `4e6d60b`). La clave API se pasó en el chat: no se
   guarda en el repo; conviene rotarla.
 
 ## Historial

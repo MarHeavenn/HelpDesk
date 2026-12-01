@@ -91,6 +91,7 @@ export function createTicketsApiFake(
     listComments: vi.fn(async (): Promise<TicketComment[]> => []),
     addComment: vi.fn(async () => buildComment()),
     getSlaPolicies: vi.fn(async () => []),
+    replaceSlaPolicies: vi.fn(async () => []),
     ...overrides,
   }
 }

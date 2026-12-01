@@ -51,6 +51,7 @@ function fakeTicketsApi(overrides: Partial<TicketsApi> = {}): TicketsApi {
       created_at: ticket.created_at,
     })),
     setPriority: vi.fn(async () => ({ ...ticket, priority: 'Alta' })),
+    replaceSlaPolicies: vi.fn(async () => []),
     getSlaPolicies: vi.fn(async () => [
       { priority: 'Crítica', hours: 120 },
       { priority: 'Alta', hours: 240 },

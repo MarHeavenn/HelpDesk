@@ -2,7 +2,13 @@ import { Link, Navigate, Outlet, Route, Routes, useLocation } from 'react-router
 
 import { useAuth } from '@/context/AuthContext'
 import AppShell from '@/layout/AppShell'
-import { APP_ROUTES, canView, firstAllowedRoute } from '@/lib/permissions'
+import {
+  APP_ROUTES,
+  canView,
+  firstAllowedRoute,
+  isHiddenForPlatformAdmin,
+} from '@/lib/permissions'
+import { usePlatformAdmin } from '@/hooks/useCompanies'
 import { strings } from '@/lib/strings'
 import CreateTicketPage from '@/pages/CreateTicketPage'
 import CompaniesPage from '@/pages/CompaniesPage'
@@ -91,6 +97,7 @@ export function RequireRole({ allow }: { allow: readonly Rol[] }) {
 export function RequireRoutePermission() {
   const { user } = useAuth()
   const location = useLocation()
+  const platformAdmin = usePlatformAdmin()
 
   if (!user) return <Navigate to="/login" replace />
 
@@ -99,6 +106,9 @@ export function RequireRoutePermission() {
       route === location.pathname ||
       (route !== '/' && location.pathname.startsWith(`${route}/`)),
   )
+  if (platformAdmin && isHiddenForPlatformAdmin(location.pathname)) {
+    return <Navigate to="/empresas" replace state={{ denied: true }} />
+  }
   if (isKnownRoute && !canView(user.role, location.pathname)) {
     return (
       <Navigate

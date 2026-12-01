@@ -9,6 +9,7 @@ import {
   canSetTicketPriority,
   canView,
   firstAllowedRoute,
+  isHiddenForPlatformAdmin,
   navItems,
   routeTitle,
 } from '@/lib/permissions'
@@ -158,5 +159,25 @@ describe('matriz de permisos', () => {
       'No se pudo enviar el correo porque el servicio aún no está configurado',
     )
     expect(invitationDeliveryMessage('sent')).toBeNull()
+  })
+})
+
+describe('administrador de plataforma', () => {
+  it('oculta tickets, técnicos y SLA en el menú', () => {
+    const paths = navItems('administrador', true).map((item) => item.to)
+    for (const hidden of ['/tickets', '/mis-tickets', '/tickets/nuevo', '/tecnicos', '/sla']) {
+      expect(paths).not.toContain(hidden)
+    }
+    expect(paths).toEqual(expect.arrayContaining(['/', '/usuarios', '/empresas', '/notificaciones']))
+  })
+
+  it('mantiene el menú completo del administrador de empresa', () => {
+    const paths = navItems('administrador').map((item) => item.to)
+    expect(paths).toEqual(expect.arrayContaining(['/tickets', '/mis-tickets', '/tecnicos', '/sla']))
+  })
+
+  it('marca como ocultas exactamente las rutas de la lista', () => {
+    expect(isHiddenForPlatformAdmin('/sla')).toBe(true)
+    expect(isHiddenForPlatformAdmin('/empresas')).toBe(false)
   })
 })

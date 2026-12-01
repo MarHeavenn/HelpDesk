@@ -25,7 +25,8 @@ Se dispara en PRs y pushes a `develop` y `main`:
 Run verificado: `45263461824` → `success` (backend y frontend en verde).
 
 Variable de repositorio pública `VITE_API_URL`: se usa en el build de la imagen
-del frontend; para la demo conviene fijarla a `https://helpdesk-api.onrender.com`.
+del frontend; para la demo conviene fijarla a `https://deskhelp-mvp-api.onrender.com`
+(o al nombre que uses en `render.yaml`).
 
 ## 2. Qué crea el Blueprint
 
@@ -33,9 +34,12 @@ del frontend; para la demo conviene fijarla a `https://helpdesk-api.onrender.com
 
 | Recurso | Nombre | Configuración |
 |---|---|---|
-| Web Service (Python) | `helpdesk-api` | `rootDir: backend`, aplica migraciones y arranca `dev_server.py`, `/health` |
-| Static Site | `helpdesk-web` | compila `frontend/` y publica `frontend/dist` |
-| Postgres | `helpdesk-db` | plan `free`, `DATABASE_URL` inyectada al API |
+| Web Service (Python) | `deskhelp-mvp-api` | `rootDir: backend`, aplica migraciones, siembra el tenant demo (`HELPDESK_SEED_DEMO=1`) y arranca `dev_server.py`; health `/health` |
+| Static Site | `deskhelp-mvp-web` | compila `frontend/` y publica `frontend/dist`; rewrite `/* → /index.html` |
+| Postgres | `deskhelp-mvp-db` | plan `free`, `DATABASE_URL` inyectada al API |
+
+Los nombres deben ser únicos en todo Render. Si colisionan, cámbialos en
+`render.yaml` junto con `VITE_API_URL` y `FRONTEND_ORIGINS`.
 
 `autoDeployTrigger: 'off'`: Render **no** despliega solo con cada commit; lo hace
 el workflow de GitHub mediante *Deploy Hooks*. Así el despliegue sigue ocurriendo
@@ -47,40 +51,50 @@ El Blueprint marca varias variables con `sync: false` (no se guardan en Git):
 
 | Variable | Dónde | Valor |
 |---|---|---|
-| `FRONTEND_ORIGINS` | `helpdesk-api` | `https://helpdesk-web.onrender.com` (o tu dominio) |
-| `DEV_ADMIN_PASSWORD` | `helpdesk-api` | Contraseña demo del administrador |
-| `DEV_TECH_PASSWORD` | `helpdesk-api` | Contraseña demo del técnico |
-| `DEV_CLIENT_PASSWORD` | `helpdesk-api` | Contraseña demo del cliente |
+| `FRONTEND_ORIGINS` | `deskhelp-mvp-api` | `https://deskhelp-mvp-web.onrender.com` (o tu dominio, sin `/` final) |
+| `DEV_PLATFORM_PASSWORD` | `deskhelp-mvp-api` | Contraseña demo del administrador de plataforma |
+| `DEV_ADMIN_PASSWORD` | `deskhelp-mvp-api` | Contraseña demo del administrador de empresa |
+| `DEV_TECH_PASSWORD` | `deskhelp-mvp-api` | Contraseña demo del técnico |
+| `DEV_CLIENT_PASSWORD` | `deskhelp-mvp-api` | Contraseña demo del cliente |
 
 Si no defines las contraseñas demo, `dev_server.py` genera unas aleatorias y las
 imprime en los logs; la cuenta se reutiliza en arranques posteriores.
 
-El backend ya soporta `SESSION_COOKIE_SECURE=true` y `SameSite=lax`. Como ambos
-servicios están bajo `*.onrender.com` son el **mismo sitio**, así que la cookie
-viaja sin pasar a `SameSite=None`. Si usas dominios distintos (ej. un dominio
-propio para el frontend), cambia `SESSION_COOKIE_SAMESITE=None` y mantén
-`SESSION_COOKIE_SECURE=true`.
+El backend ya soporta `SESSION_COOKIE_SECURE=true` y `SameSite=None`. `onrender.com`
+está en la **Public Suffix List**, así que `deskhelp-mvp-api.onrender.com` y
+`deskhelp-mvp-web.onrender.com` cuentan como sitios distintos: la cookie de sesión
+necesita `SameSite=None` (con `Secure=true`, que Render ya trae por HTTPS). No uses
+`SameSite=lax` en ese despliegue o el navegador no enviará la cookie y el login
+parecerá fallar.
 
 ## 3. Preparar Render en 5 pasos
 
 1. Crear cuenta en Render (plan Hobby, $0).
 2. **New → Blueprint** → conectar el repositorio de GitHub → rama `main` → dar
    nombre al Blueprint. Render crea los tres recursos.
-3. En `helpdesk-api`, completar las variables `sync: false` indicadas arriba.
+3. En `deskhelp-mvp-api`, completar las variables `sync: false` indicadas arriba.
 4. En cada servicio, abrir **Settings → Deploy Hook** y copiar su URL.
 5. En GitHub, crear el environment `production` y guardar esas URLs como
    *environment secrets*:
    - `RENDER_API_DEPLOY_HOOK`
    - `RENDER_WEB_DEPLOY_HOOK`
    
-   Variable de repositorio opcional: `HEALTH_URL` =
-   `https://helpdesk-api.onrender.com/health`.
+   Variables de repositorio opcionales: `HEALTH_URL` =
+   `https://deskhelp-mvp-api.onrender.com/health` y `WEB_URL` =
+   `https://deskhelp-mvp-web.onrender.com`.
+6. Comprobar `https://deskhelp-mvp-api.onrender.com/health` → 200 y entrar con
+   las cuentas demo.
+
+El workflow `Deploy` también acepta `workflow_dispatch` para lanzarlo a mano
+desde **Actions → Deploy → Run workflow**.
 
 ## 4. Flujo de despliegue
 
 Push a `main` → CI en verde → el workflow `Deploy` (por `workflow_run`) llama a
-los dos Deploy Hooks con `curl --fail` → Render reconstruye y publica → el paso
-opcional `Verify health` consulta `HEALTH_URL` con reintentos.
+los dos Deploy Hooks con `curl --fail` → Render reconstruye y publica → los
+pasos opcionales `Verify API health` y `Verify web` consultan `HEALTH_URL` y
+`WEB_URL` con reintentos. Si los hooks no están configurados, el workflow avisa
+y termina sin fallar.
 
 El Web Service gratuito **duerme tras 15 minutos** y tarda ~1 min en despertar;
 por eso el health check usa reintentos. Calienta la API antes de la demo.
@@ -101,8 +115,9 @@ de Web Service.
 ## 6. Verificación y rollback
 
 Antes de dar por buena la demo:
-- `curl https://helpdesk-api.onrender.com/health` → 200.
-- Login con las tres cuentas y recorrido CP-01..CP-12 del README.
+- `curl https://deskhelp-mvp-api.onrender.com/health` → 200.
+- Login con las cuentas demo y recorrido CP-01..CP-12 del README.
+- Recargar una ruta interna del SPA (por ejemplo `/tickets`) → 200, no 404.
 - En Render → cada servicio → **Events/Logs** para confirmar qué commit se desplegó.
 
 Rollback: en el servicio de Render, abrir un deploy anterior y pulsar
@@ -118,7 +133,8 @@ Require status checks` con `Backend quality gates` y `Frontend quality gates`.
 
 ## Limitación actual
 
-El Blueprint y los workflows están listos y validados localmente (el YAML de
-Render pasó el JSON Schema oficial), pero **la cuenta de Render y los secretos
-los configura el usuario**. No se afirma que el MVP esté desplegado hasta ver
-los tres servicios en el dashboard y el health en 200.
+El Blueprint y los workflows están listos. El camino PostgreSQL del tenant demo
+se validó con una instancia real de PostgreSQL 16 (migraciones, semilla
+idempotente, login, tickets, SLA, notificaciones y CORS). **La cuenta de Render y
+los secretos los configura el usuario**: no se afirma que el MVP esté desplegado
+hasta ver los tres servicios en el dashboard y el health en 200.

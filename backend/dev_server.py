@@ -18,8 +18,7 @@ la consola. No se guardan credenciales en el repositorio.
 
 import os
 import secrets
-import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import datetime
 
 # El arranque local usa repositorios en memoria salvo que se configure una
 # base de datos. El seam evita exigir PostgreSQL para la demostracion.
@@ -27,7 +26,7 @@ os.environ.setdefault("HELPDESK_ALLOW_IN_MEMORY", "1")
 
 import uvicorn
 
-from app.main import app
+from app.main import app, initialize_database
 from app.modules.identity.application.provision import provision_user
 from app.modules.identity.application.register import (
     EmailAlreadyExistsError,
@@ -40,14 +39,7 @@ from app.modules.identity.infrastructure.user_repository import (
     InMemoryUserRepository,
     get_user_repository,
 )
-from app.modules.sla.application.policies import target_minutes_for
-from app.modules.tickets.domain.entities import (
-    IN_PROGRESS_STATUS,
-    OPEN_STATUS,
-    RESOLVED_STATUS,
-    AssignmentRecord,
-    Ticket,
-)
+from app.modules.tickets.domain.entities import Ticket
 from app.modules.tickets.infrastructure.assignment_log import (
     InMemoryAssignmentLog,
     get_assignment_log,
@@ -56,52 +48,24 @@ from app.modules.tickets.infrastructure.ticket_repository import (
     InMemoryTicketRepository,
     get_ticket_repository,
 )
-
-DEFAULT_ADMIN_EMAIL = "admin@helpdesk.dev"
-DEFAULT_TECH_EMAIL = "tecnico@helpdesk.dev"
-DEFAULT_CLIENT_EMAIL = "cliente@helpdesk.dev"
-
-# Tickets de demostracion de HU-16. Las edades se expresan en minutos
-# respecto al arranque y se calculan con los objetivos vigentes de SLA:
-# uno queda en riesgo, otro incumplido, otro en tiempo y otro resuelto.
-SLA_DEMO_TICKETS = (
-    {
-        "title": "Correo corporativo no sincroniza",
-        "description": "El correo dejo de actualizarse esta manana.",
-        "priority": "Crítica",
-        "age_minutes": 110,
-        "status": OPEN_STATUS,
-        "assigned": True,
-        "resolved_minutes_ago": None,
-    },
-    {
-        "title": "Factura de octubre no se genera",
-        "description": "El modulo de facturacion devuelve un error al cerrar.",
-        "priority": "Alta",
-        "age_minutes": 255,
-        "status": IN_PROGRESS_STATUS,
-        "assigned": True,
-        "resolved_minutes_ago": None,
-    },
-    {
-        "title": "Solicitud de acceso a reportes",
-        "description": "Necesito permisos de solo lectura para el tablero.",
-        "priority": "Media",
-        "age_minutes": 30,
-        "status": IN_PROGRESS_STATUS,
-        "assigned": True,
-        "resolved_minutes_ago": None,
-    },
-    {
-        "title": "Impresora del piso 3 sin conexion",
-        "description": "La impresora no responde desde ayer.",
-        "priority": "Crítica",
-        "age_minutes": 60,
-        "status": RESOLVED_STATUS,
-        "assigned": False,
-        "resolved_minutes_ago": 10,
-    },
+from app.demo_seed import (
+    DEFAULT_ADMIN_EMAIL,
+    DEFAULT_CLIENT_EMAIL,
+    DEFAULT_PLATFORM_EMAIL,
+    DEFAULT_TECH_EMAIL,
+    DEMO_COMPANY_CONTACT,
+    DEMO_COMPANY_EMAIL,
+    DEMO_COMPANY_NAME,
+    DEMO_COMPANY_PHONE,
+    SLA_DEMO_TICKETS,
+    DemoAccount,
+    DemoSeedError,
+    DemoTenantSpec,
+    demo_seed_enabled,
+    seed_demo_tenant,
+    seed_demo_tickets,
 )
+from app.infrastructure.db import postgres_configured
 
 
 def _resolve_password(env_name: str) -> tuple[str, bool]:
@@ -199,57 +163,19 @@ def seed_sla_demo_tickets(
 ) -> list[Ticket]:
     """Siembra tickets de HU-16 con antiguedades calculadas (idempotente).
 
-    Repite el alta solo si falta un ticket con el mismo titulo para el
-    mismo solicitante. Los tickets asignados dejan su registro de
-    asignacion para que el detalle y el historial sean coherentes.
+    Delega en la semilla compartida para que el modo en memoria y el
+    despliegue con PostgreSQL creen exactamente los mismos tickets.
     """
-    reference = now if now is not None else datetime.now(timezone.utc)
-    existing_titles = {
-        ticket.title for ticket in tickets.list_by_requester(requester_id)
-    }
-    created: list[Ticket] = []
-
-    for spec in SLA_DEMO_TICKETS:
-        if spec["title"] in existing_titles:
-            continue
-        created_at = reference - timedelta(minutes=spec["age_minutes"])
-        resolved_minutes_ago = spec["resolved_minutes_ago"]
-        resolved_at = (
-            reference - timedelta(minutes=resolved_minutes_ago)
-            if resolved_minutes_ago is not None
-            else None
-        )
-        assigned = bool(spec["assigned"])
-        ticket = Ticket(
-            id=str(uuid.uuid4()),
-            title=spec["title"],
-            description=spec["description"],
-            requester_id=requester_id,
-            created_at=created_at,
-            priority=spec["priority"],
-            status=spec["status"],
-            assignee_id=technician_id if assigned else None,
-            assignee_name=technician_name if assigned else None,
-            resolved_at=resolved_at,
-            resolved_target_minutes=(
-                target_minutes_for(spec["priority"])
-                if resolved_at is not None
-                else None
-            ),
-        )
-        tickets.add(ticket)
-        if assigned and assignments is not None:
-            assignments.add(
-                AssignmentRecord(
-                    ticket_id=ticket.id,
-                    previous_assignee_id=None,
-                    new_assignee_id=technician_id,
-                    actor_id=administrator_id,
-                    assigned_at=created_at + timedelta(minutes=1),
-                )
-            )
-        created.append(ticket)
-    return created
+    return seed_demo_tickets(
+        company_id=None,
+        requester_id=requester_id,
+        administrator_id=administrator_id,
+        technician_id=technician_id,
+        technician_name=technician_name,
+        tickets=tickets,
+        assignments=assignments,
+        now=now,
+    )
 
 
 def _print_credentials(
@@ -270,7 +196,7 @@ def _print_credentials(
 
 
 def main() -> None:
-    """Siembra los usuarios y tickets de desarrollo y arranca uvicorn."""
+    """Siembra los datos de demostracion y arranca uvicorn."""
     admin_name = os.getenv("DEV_ADMIN_NAME", "Administrador Local")
     admin_email = os.getenv("DEV_ADMIN_EMAIL", DEFAULT_ADMIN_EMAIL)
     admin_password, admin_generated = _resolve_password("DEV_ADMIN_PASSWORD")
@@ -280,81 +206,181 @@ def main() -> None:
     client_name = os.getenv("DEV_CLIENT_NAME", "Cliente Local")
     client_email = os.getenv("DEV_CLIENT_EMAIL", DEFAULT_CLIENT_EMAIL)
     client_password, client_generated = _resolve_password("DEV_CLIENT_PASSWORD")
+    platform_name = os.getenv("DEV_PLATFORM_NAME", "Equipo de Plataforma")
+    platform_email = os.getenv("DEV_PLATFORM_EMAIL", DEFAULT_PLATFORM_EMAIL)
+    platform_password, platform_generated = _resolve_password(
+        "DEV_PLATFORM_PASSWORD"
+    )
 
-    try:
-        seeded = seed_demo_users(
-            get_user_repository(),
-            admin_name=admin_name,
-            admin_email=admin_email,
-            admin_password=admin_password,
-            tech_name=tech_name,
-            tech_email=tech_email,
-            tech_password=tech_password,
-        )
-        client = seed_sla_demo_client(
-            get_user_repository(),
-            name=client_name,
-            email=client_email,
-            password=client_password,
-        )
-        demo_tickets_seeded = should_seed_demo_tickets()
-        if demo_tickets_seeded:
-            seed_sla_demo_tickets(
-                requester_id=client.id,
-                administrator_id=seeded["administrador"].id,
-                technician_id=seeded["tecnico"].id,
-                technician_name=seeded["tecnico"].name,
-                tickets=get_ticket_repository(),
-                assignments=get_assignment_log(),
+    demo_tenant = None
+    seeded = None
+    client = None
+    demo_tickets_seeded = False
+
+    if postgres_configured():
+        if demo_seed_enabled():
+            # El esquema debe existir antes de sembrar: el hook de arranque de
+            # FastAPI aplica las migraciones despues de este punto.
+            initialize_database()
+            spec = DemoTenantSpec(
+                company_name=os.getenv("DEV_COMPANY_NAME", DEMO_COMPANY_NAME),
+                company_email=os.getenv(
+                    "DEV_COMPANY_EMAIL", DEMO_COMPANY_EMAIL
+                ),
+                company_contact=os.getenv(
+                    "DEV_COMPANY_CONTACT", DEMO_COMPANY_CONTACT
+                ),
+                company_phone=os.getenv(
+                    "DEV_COMPANY_PHONE", DEMO_COMPANY_PHONE
+                ),
+                platform_admin=DemoAccount(
+                    name=platform_name,
+                    email=platform_email,
+                    password=platform_password,
+                    role="administrador",
+                ),
+                administrator=DemoAccount(
+                    name=admin_name,
+                    email=admin_email,
+                    password=admin_password,
+                    role="administrador",
+                ),
+                technician=DemoAccount(
+                    name=tech_name,
+                    email=tech_email,
+                    password=tech_password,
+                    role="tecnico",
+                ),
+                client=DemoAccount(
+                    name=client_name,
+                    email=client_email,
+                    password=client_password,
+                    role="cliente",
+                ),
             )
-    except (EmailAlreadyExistsError, RegistrationValidationError) as exc:
-        raise SystemExit(
-            f"Error al crear los datos de desarrollo: {exc}"
-        ) from exc
+            try:
+                demo_tenant = seed_demo_tenant(spec)
+            except DemoSeedError as exc:
+                raise SystemExit(
+                    f"Error al crear el tenant demo: {exc}"
+                ) from exc
+    else:
+        try:
+            seeded = seed_demo_users(
+                get_user_repository(),
+                admin_name=admin_name,
+                admin_email=admin_email,
+                admin_password=admin_password,
+                tech_name=tech_name,
+                tech_email=tech_email,
+                tech_password=tech_password,
+            )
+            client = seed_sla_demo_client(
+                get_user_repository(),
+                name=client_name,
+                email=client_email,
+                password=client_password,
+            )
+            demo_tickets_seeded = should_seed_demo_tickets()
+            if demo_tickets_seeded:
+                seed_sla_demo_tickets(
+                    requester_id=client.id,
+                    administrator_id=seeded["administrador"].id,
+                    technician_id=seeded["tecnico"].id,
+                    technician_name=seeded["tecnico"].name,
+                    tickets=get_ticket_repository(),
+                    assignments=get_assignment_log(),
+                )
+        except (EmailAlreadyExistsError, RegistrationValidationError) as exc:
+            raise SystemExit(
+                f"Error al crear los datos de desarrollo: {exc}"
+            ) from exc
 
     host = os.getenv("HOST", "127.0.0.1")
     port = int(os.getenv("PORT", "8000"))
 
     print("")
-    print("HelpDesk API local")
+    print("HelpDesk API")
     print(f"  API:     http://{host}:{port}")
     print(f"  Swagger: http://{host}:{port}/docs")
     print(f"  Health:  http://{host}:{port}/health")
     print("")
-    print("Usuarios de desarrollo:")
-    _print_credentials(
-        "administrador",
-        admin_email,
-        admin_password,
-        admin_generated,
-        "DEV_ADMIN_PASSWORD",
-        seeded["administrador"],
-    )
-    _print_credentials(
-        "tecnico",
-        tech_email,
-        tech_password,
-        tech_generated,
-        "DEV_TECH_PASSWORD",
-        seeded["tecnico"],
-    )
-    _print_credentials(
-        "cliente",
-        client_email,
-        client_password,
-        client_generated,
-        "DEV_CLIENT_PASSWORD",
-        client,
-    )
-    print("")
-    if demo_tickets_seeded:
+    if demo_tenant is not None:
+        print(f"Empresa demo: {demo_tenant.company.name}")
+        print("Usuarios de demostracion:")
+        _print_credentials(
+            "plataforma",
+            platform_email,
+            platform_password,
+            platform_generated,
+            "DEV_PLATFORM_PASSWORD",
+            demo_tenant.platform_admin,
+        )
+        _print_credentials(
+            "administrador",
+            admin_email,
+            admin_password,
+            admin_generated,
+            "DEV_ADMIN_PASSWORD",
+            demo_tenant.administrator,
+        )
+        _print_credentials(
+            "tecnico",
+            tech_email,
+            tech_password,
+            tech_generated,
+            "DEV_TECH_PASSWORD",
+            demo_tenant.technician,
+        )
+        _print_credentials(
+            "cliente",
+            client_email,
+            client_password,
+            client_generated,
+            "DEV_CLIENT_PASSWORD",
+            demo_tenant.client,
+        )
+        print("")
+        print("PostgreSQL: los datos se conservan entre reinicios.")
         print("Tickets demo de SLA: uno en riesgo, uno incumplido, uno en")
         print("tiempo y uno resuelto. Entra en Notificaciones como")
         print("administrador o tecnico para ver las alertas.")
+    elif seeded is not None and client is not None:
+        print("Usuarios de desarrollo:")
+        _print_credentials(
+            "administrador",
+            admin_email,
+            admin_password,
+            admin_generated,
+            "DEV_ADMIN_PASSWORD",
+            seeded["administrador"],
+        )
+        _print_credentials(
+            "tecnico",
+            tech_email,
+            tech_password,
+            tech_generated,
+            "DEV_TECH_PASSWORD",
+            seeded["tecnico"],
+        )
+        _print_credentials(
+            "cliente",
+            client_email,
+            client_password,
+            client_generated,
+            "DEV_CLIENT_PASSWORD",
+            client,
+        )
         print("")
-        print("Datos en memoria: se pierden al detener el servidor.")
+        if demo_tickets_seeded:
+            print("Tickets demo de SLA: uno en riesgo, uno incumplido, uno en")
+            print("tiempo y uno resuelto. Entra en Notificaciones como")
+            print("administrador o tecnico para ver las alertas.")
+            print("")
+            print("Datos en memoria: se pierden al detener el servidor.")
     else:
-        print("PostgreSQL configurado: no se siembran tickets demo sin empresa.")
+        print("PostgreSQL configurado sin HELPDESK_SEED_DEMO=1.")
+        print("No se crearon cuentas ni datos demo.")
     print("Pulsa Ctrl+C para detenerlo.")
     print("")
 

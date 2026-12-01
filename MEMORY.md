@@ -17,8 +17,13 @@
 - PR #35 integrado en `develop`; `main` promovida (merge `da4a239`, árbol igual a
   `develop`). CI `46567844242` en verde y `Deploy` ejecutado con éxito pero **sin
   desplegar**: no hay Deploy Hooks ni cuenta de Render, solo avisos.
-- **No hay despliegue real todavía**: faltan cuenta/Blueprint de Render, secretos y
-  verificación de `/health` público. No afirmar lo contrario.
+- Despliegue en Render creado por el titular (Blueprint `exs-dc741lk0916s73egk5o0`).
+  Comprobado desde fuera: web `https://deskhelp-mvp-web.onrender.com` → 200 (SPA);
+  API `https://deskhelp-mvp-api.onrender.com/health` → 200 `{"status":"ok"}`,
+  `/openapi.json` 200, `/api/auth/me` y `/api/tickets` → 401 sin sesión, login inválido
+  → 401, clave corta → 422. **No verificado**: login con las cuentas demo (las
+  contraseñas las define el titular) y `/health` tardó en responder 404 al principio
+  (servicio despertando). Sin API key de Render: no se consulta el Blueprint por API.
 
 ## Historial
 - Recorrido navegador contra Compose aislado `helpdeskverify1129`: cliente

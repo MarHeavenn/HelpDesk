@@ -1,4 +1,5 @@
 import { request } from '@/api/httpClient'
+import type { RegisterRequest } from '@/types/auth'
 import type { AuthUser } from '@/types/domain'
 
 interface UserResponse {
@@ -26,6 +27,19 @@ export const authApi = {
   async me(): Promise<AuthUser> {
     const me = await request<MeResponse>('/api/auth/me')
     return { ...me, name: me.email }
+  },
+
+  /** Crea una cuenta de cliente (POST /api/auth/register); no inicia sesión. */
+  register(data: RegisterRequest): Promise<UserResponse> {
+    return request<UserResponse>('/api/auth/register', {
+      method: 'POST',
+      body: {
+        name: data.name,
+        email: data.email,
+        password: data.password,
+        role: data.role,
+      },
+    })
   },
 
   async logout(): Promise<void> {

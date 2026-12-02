@@ -190,6 +190,7 @@
 - HU-15: sin actor, polling 30 s + foco; HU-16 deduplica por ticket/tipo/destinatario/vencimiento solo en memoria.
 
 ## Entorno y errores que evitar
+- Registro (`feature/registro-usuarios`, sobre `hotfix/login-rediseno`): usa `POST /api/auth/register` existente (solo rol `cliente`, reglas del proyecto: nombre 2-100, contraseña 8-128). Con la API local encendida (`backend/dev_server.py`), `npm test` falla en AppShell/MobileSidebar/DashboardPage porque los tests llaman a `localhost:8000` real: detener la API antes de testear.
 - Arranque local autorizado 2026-11-27: Compose db/API/web healthy, puertos
   55432/8000/8080; HTTP `/health`, `/` y `/login` respondieron 200.
   Override externo `C:\Users\nicom\AppData\Local\Temp\opencode\helpdesk-local-no-seed.yml`:

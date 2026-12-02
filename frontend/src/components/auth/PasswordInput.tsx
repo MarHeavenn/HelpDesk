@@ -12,6 +12,9 @@ interface PasswordInputProps {
   disabled?: boolean
   invalid?: boolean
   describedBy?: string
+  autoComplete?: string
+  placeholder?: string
+  onBlur?: () => void
 }
 
 /** Campo de contraseña con icono de candado y botón para mostrar u ocultar el texto. */
@@ -22,6 +25,9 @@ export default function PasswordInput({
   disabled,
   invalid,
   describedBy,
+  autoComplete = 'current-password',
+  placeholder,
+  onBlur,
 }: PasswordInputProps) {
   const [visible, setVisible] = useState(false)
   const toggleLabel = visible
@@ -35,13 +41,15 @@ export default function PasswordInput({
         id={id}
         name="password"
         type={visible ? 'text' : 'password'}
-        autoComplete="current-password"
+        autoComplete={autoComplete}
+        placeholder={placeholder}
         disabled={disabled}
         required
         aria-invalid={invalid}
         aria-describedby={describedBy}
         value={value}
         onChange={onChange}
+        onBlur={onBlur}
         className={`${authInputClass} pr-12`}
       />
       <button

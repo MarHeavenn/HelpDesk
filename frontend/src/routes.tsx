@@ -14,6 +14,7 @@ import CreateTicketPage from '@/pages/CreateTicketPage'
 import CompaniesPage from '@/pages/CompaniesPage'
 import DashboardPage from '@/pages/DashboardPage'
 import LoginPage from '@/pages/LoginPage'
+import RegisterPage from '@/pages/RegisterPage'
 import NotFoundPage from '@/pages/NotFoundPage'
 import MyTicketsPage from '@/pages/MyTicketsPage'
 import NotificationsPage from '@/pages/NotificationsPage'
@@ -150,6 +151,7 @@ export default function AppRoutes() {
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/register" element={<RegisterPage />} />
 
       <Route element={<RequireAuth />}>
         <Route element={<AppShell />}>

@@ -1,5 +1,5 @@
 import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { Mail } from 'lucide-react'
 
 import { ApiError } from '@/api/httpClient'
@@ -210,7 +210,14 @@ export default function LoginPage() {
           </button>
         </form>
 
-        <p className="relative mt-6 text-xs text-[#7A8BB5]">
+        <p className="relative mt-6 text-sm text-[#9FB0D6]">
+          {strings.auth.noAccount}{' '}
+          <Link to="/register" className="font-semibold text-white underline-offset-4 hover:underline">
+            {strings.auth.createAccount}
+          </Link>
+        </p>
+
+        <p className="relative mt-4 text-xs text-[#7A8BB5]">
           {strings.app.name} {strings.app.version} · {strings.app.prototype}
         </p>
       </div>

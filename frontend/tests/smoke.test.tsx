@@ -25,7 +25,7 @@ describe('app', () => {
     render(<App />)
 
     expect(
-      await screen.findByRole('heading', { level: 1, name: 'Iniciar sesión' }),
+      await screen.findByRole('heading', { level: 1, name: 'Bienvenido de nuevo' }),
     ).toBeInTheDocument()
   })
 })

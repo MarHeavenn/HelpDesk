@@ -31,11 +31,15 @@ function TicketShape({ className, tilt }: TicketShapeProps) {
 }
 
 /** Fondo decorativo del login: ondas, circuitos, tickets y logo difuminado. Solo visual. */
-export default function LoginBackground() {
+export default function LoginBackground({
+  className = 'fixed inset-0 -z-10',
+}: {
+  className?: string
+}) {
   return (
     <div
       aria-hidden="true"
-      className="pointer-events-none fixed inset-0 -z-10 overflow-hidden bg-[#020B2D]"
+      className={`pointer-events-none overflow-hidden bg-[#020B2D] ${className}`}
     >
       <svg
         className="absolute -left-28 -top-28 h-[520px] w-[620px]"

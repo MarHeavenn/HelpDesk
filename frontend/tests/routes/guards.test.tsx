@@ -120,7 +120,7 @@ describe('rutas y guards', () => {
     renderRoute('/tickets')
 
     expect(
-      await screen.findByRole('heading', { level: 1, name: 'Iniciar sesión' }),
+      await screen.findByRole('heading', { level: 1, name: 'Bienvenido de nuevo' }),
     ).toBeInTheDocument()
   })
 
@@ -128,7 +128,7 @@ describe('rutas y guards', () => {
     renderRoute('/ruta-inexistente')
 
     expect(
-      await screen.findByRole('heading', { level: 1, name: 'Iniciar sesión' }),
+      await screen.findByRole('heading', { level: 1, name: 'Bienvenido de nuevo' }),
     ).toBeInTheDocument()
   })
 
@@ -368,7 +368,7 @@ describe('rutas y guards', () => {
     )
 
     expect(
-      await screen.findByRole('heading', { level: 1, name: 'Iniciar sesión' }),
+      await screen.findByRole('heading', { level: 1, name: 'Bienvenido de nuevo' }),
     ).toBeInTheDocument()
     expect(localStorage.getItem('helpdesk.user')).toBeNull()
   })

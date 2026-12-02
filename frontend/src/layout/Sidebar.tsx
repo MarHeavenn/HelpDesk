@@ -3,7 +3,6 @@ import {
   Building2,
   Gauge,
   LayoutDashboard,
-  LifeBuoy,
   ListChecks,
   PlusCircle,
   Ticket,
@@ -14,6 +13,7 @@ import {
 } from 'lucide-react'
 import { Link, NavLink } from 'react-router-dom'
 
+import logo from '@/assets/logo.png'
 import { usePlatformAdmin } from '@/hooks/useCompanies'
 import { firstAllowedRoute, navItems, type NavIcon, type NavItem } from '@/lib/permissions'
 import { strings } from '@/lib/strings'
@@ -89,9 +89,7 @@ export function SidebarContent({
           onClick={onNavigate}
           className="flex items-center gap-2 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
         >
-          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary text-white">
-            <LifeBuoy className="h-5 w-5" aria-hidden="true" />
-          </span>
+          <img src={logo} alt="" aria-hidden="true" className="h-9 w-auto" />
           <span className="text-lg font-semibold tracking-tight text-slate-900">
             {strings.app.name}
           </span>

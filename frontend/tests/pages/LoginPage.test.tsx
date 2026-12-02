@@ -52,7 +52,7 @@ function renderLogin(api: AuthApi) {
 async function fillCredentials(email: string, password: string) {
   const user = userEvent.setup()
   const emailInput = await screen.findByLabelText(/correo electrónico/i)
-  const passwordInput = screen.getByLabelText(/contraseña/i)
+  const passwordInput = screen.getByLabelText(/^contraseña$/i)
 
   if (email) await user.type(emailInput, email)
   if (password) await user.type(passwordInput, password)
@@ -115,7 +115,7 @@ describe('LoginPage', () => {
     })
     renderLogin(api)
 
-    const user = await fillCredentials('ana@example.com', 'x')
+    const user = await fillCredentials('ana@example.com', 'xxxxxx')
     await user.click(screen.getByRole('button', { name: 'Entrar' }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent(

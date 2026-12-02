@@ -40,6 +40,13 @@ class UserResponse(BaseModel):
     role: str
 
 
+class RegisteredUserResponse(UserResponse):
+    """Cuenta creada por el autorregistro y su solicitud de rol (RF-2)."""
+
+    requested_role: str | None
+    role_request_status: Literal["ninguna", "pendiente"]
+
+
 class MeResponse(BaseModel):
     """Identidad devuelta por GET /api/auth/me (RF-7)."""
 

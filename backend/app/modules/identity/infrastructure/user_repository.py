@@ -178,7 +178,8 @@ class InMemoryUserRepository:
                 """SELECT id::text AS account_id, company_id::text AS company_id,
                           name, email, phone, role, status, invitation_status,
                           password_hash, invitation_token_hash,
-                          invitation_expires_at, invitation_used_at, created_at
+                          invitation_expires_at, invitation_used_at, created_at,
+                requested_role, role_request_status
                    FROM users WHERE """ + predicate,
                 (value,),
             ).fetchone()
@@ -223,7 +224,8 @@ class InMemoryUserRepository:
                     """SELECT id::text AS account_id, company_id::text AS company_id,
                               name, email, phone, role, status, invitation_status,
                               password_hash, invitation_token_hash,
-                              invitation_expires_at, invitation_used_at, created_at
+                              invitation_expires_at, invitation_used_at, created_at,
+                requested_role, role_request_status
                        FROM users ORDER BY created_at, id"""
                 ).fetchall()
             return [self._user_from_row(row) for row in rows]
@@ -267,8 +269,9 @@ class InMemoryUserRepository:
             INSERT INTO {table} (
                 {key}, company_id, name, email, phone, role, status,
                 invitation_status, password_hash, invitation_token_hash,
-                invitation_expires_at, invitation_used_at, created_at
-            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                invitation_expires_at, invitation_used_at, created_at,
+                requested_role, role_request_status
+            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             ON CONFLICT ({key}) DO UPDATE SET
                 company_id = EXCLUDED.company_id, name = EXCLUDED.name,
                 email = EXCLUDED.email, phone = EXCLUDED.phone,
@@ -278,7 +281,9 @@ class InMemoryUserRepository:
                 invitation_token_hash = EXCLUDED.invitation_token_hash,
                 invitation_expires_at = EXCLUDED.invitation_expires_at,
                 invitation_used_at = EXCLUDED.invitation_used_at,
-                created_at = EXCLUDED.created_at
+                created_at = EXCLUDED.created_at,
+                requested_role = EXCLUDED.requested_role,
+                role_request_status = EXCLUDED.role_request_status
         """
 
     def sync_persistent(self, user: User, conn=None) -> None:
@@ -303,7 +308,7 @@ class InMemoryUserRepository:
                 user.role, user.status, user.invitation_status,
                 user.password_hash, user.invitation_token_hash,
                 user.invitation_expires_at, user.invitation_used_at,
-                user.created_at,
+                user.created_at, user.requested_role, user.role_request_status,
             )
             with _account_transaction(conn):
                 conn.execute(self._upsert_sql(canonical=True), values)
@@ -325,6 +330,8 @@ class InMemoryUserRepository:
             invitation_expires_at=row["invitation_expires_at"],
             invitation_used_at=row["invitation_used_at"],
             created_at=row["created_at"],
+            requested_role=row["requested_role"],
+            role_request_status=row["role_request_status"],
         )
 
     def load_persistent_for_update(self, account_id: str, conn):
@@ -332,7 +339,8 @@ class InMemoryUserRepository:
             """SELECT id::text AS account_id, company_id::text AS company_id,
                       name, email, phone, role, status,
                       invitation_status, password_hash, invitation_token_hash,
-                      invitation_expires_at, invitation_used_at, created_at
+                      invitation_expires_at, invitation_used_at, created_at,
+                requested_role, role_request_status
                FROM users
                WHERE id = %s
                FOR UPDATE""",

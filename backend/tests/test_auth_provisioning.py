@@ -288,7 +288,7 @@ def test_provision_has_no_public_endpoint():
     assert not [path for path in paths if "provision" in path]
 
 
-def test_public_registration_still_only_accepts_cliente():
+def test_public_registration_technician_request_never_assigns_the_role():
     response = client.post(
         "/api/auth/register",
         json={
@@ -299,5 +299,9 @@ def test_public_registration_still_only_accepts_cliente():
         },
     )
 
-    assert response.status_code == 422
-    assert get_user_repository().count() == 0
+    assert response.status_code == 201
+    assert response.json()["role"] == "cliente"
+    stored = get_user_repository().find_by_email("gestion@ejemplo.com")
+    assert stored is not None
+    assert stored.role == "cliente"
+    assert stored.role_request_status == "pendiente"

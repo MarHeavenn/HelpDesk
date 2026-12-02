@@ -289,7 +289,11 @@ export const strings = {
     emailPlaceholder: 'nombre@empresa.com',
     passwordPlaceholder: 'Crea una contraseña segura',
     passwordHelp: 'Mínimo 8 caracteres.',
-    roleNote: 'Todas las cuentas nuevas se crean como Cliente.',
+    role: 'Rol solicitado',
+    roleClient: 'Cliente',
+    roleTechnician: 'Técnico',
+    roleNote:
+      'Todas las cuentas se activan inicialmente como Cliente. Un administrador debe aprobar las solicitudes de Técnico.',
     submit: 'Crear cuenta',
     submitting: 'Creando cuenta...',
     requiredName: 'Ingresa tu nombre',
@@ -300,6 +304,8 @@ export const strings = {
     genericError: 'No pudimos crear tu cuenta. Inténtalo de nuevo.',
     successTitle: 'Cuenta creada',
     successMessage: 'Cuenta creada. Ya puedes iniciar sesión.',
+    successTechnicianMessage:
+      'Cuenta creada como Cliente. Tu solicitud de Técnico queda pendiente de aprobación por un administrador.',
     hasAccount: '¿Ya tienes una cuenta?',
     goToLogin: 'Inicia sesión',
   },

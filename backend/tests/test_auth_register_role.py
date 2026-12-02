@@ -1,7 +1,8 @@
 """T3 — Rechazo de rol no-cliente u omitido en autorregistro (RF-2).
 
 Verifica:
-- RF-2: rol tecnico, administrador u otro valor -> 422 sin crear usuario.
+- RF-2: rol tecnico -> cuenta cliente con solicitud pendiente de aprobacion.
+- RF-2: rol administrador u otro valor no solicitable -> 422 sin crear usuario.
 - RF-2: cuerpo sin campo de rol -> 422 sin crear usuario ni aplicar
   valor por defecto.
 """
@@ -40,11 +41,38 @@ def _valid_payload(**overrides):
     return payload
 
 
-# --- RF-2: rol distinto de cliente -> 422 sin crear usuario ---
+# --- RF-2: solicitud de tecnico -> cuenta cliente con solicitud pendiente ---
 
 
-@pytest.mark.parametrize("role", ["tecnico", "administrador", "superuser"])
-def test_register_non_client_role_returns_422_without_creating_user(role):
+def test_register_technician_request_creates_client_with_pending_request():
+    response = client.post("/api/auth/register", json=_valid_payload(role="tecnico"))
+
+    assert response.status_code == 201
+    body = response.json()
+    assert body["role"] == "cliente"
+    assert body["requested_role"] == "tecnico"
+    assert body["role_request_status"] == "pendiente"
+    stored = get_user_repository().find_by_email("ana@ejemplo.com")
+    assert stored is not None
+    assert stored.role == "cliente"
+    assert stored.role_request_status == "pendiente"
+
+
+def test_register_client_has_no_role_request():
+    response = client.post("/api/auth/register", json=_valid_payload(role="cliente"))
+
+    assert response.status_code == 201
+    body = response.json()
+    assert body["role"] == "cliente"
+    assert body["requested_role"] is None
+    assert body["role_request_status"] == "ninguna"
+
+
+# --- RF-2: rol no solicitable -> 422 sin crear usuario ---
+
+
+@pytest.mark.parametrize("role", ["administrador", "supervisor", "superuser"])
+def test_register_non_requestable_role_returns_422_without_creating_user(role):
     response = client.post("/api/auth/register", json=_valid_payload(role=role))
 
     assert response.status_code == 422

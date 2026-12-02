@@ -54,6 +54,9 @@ async function fillCredentials(email: string, password: string) {
   const emailInput = await screen.findByLabelText(/correo electrónico/i)
   const passwordInput = screen.getByLabelText(/^contraseña$/i)
 
+  // La pantalla prellena valores de demostración: se limpian antes de escribir.
+  await user.clear(emailInput)
+  await user.clear(passwordInput)
   if (email) await user.type(emailInput, email)
   if (password) await user.type(passwordInput, password)
 
@@ -71,7 +74,7 @@ describe('LoginPage', () => {
     renderLogin(api)
 
     const user = await fillCredentials('', '')
-    await user.click(screen.getByRole('button', { name: 'Entrar' }))
+    await user.click(screen.getByRole('button', { name: 'Iniciar sesión' }))
 
     expect(screen.getByText('Ingresa tu correo')).toBeInTheDocument()
     expect(screen.getByText('Ingresa tu contraseña')).toBeInTheDocument()
@@ -83,7 +86,7 @@ describe('LoginPage', () => {
     renderLogin(api)
 
     const user = await fillCredentials('ana', 'secreto123')
-    await user.click(screen.getByRole('button', { name: 'Entrar' }))
+    await user.click(screen.getByRole('button', { name: 'Iniciar sesión' }))
 
     expect(screen.getByText('Ingresa un correo válido')).toBeInTheDocument()
     expect(api.login).not.toHaveBeenCalled()
@@ -98,13 +101,13 @@ describe('LoginPage', () => {
     renderLogin(api)
 
     const user = await fillCredentials('ana@example.com', 'incorrecta')
-    await user.click(screen.getByRole('button', { name: 'Entrar' }))
+    await user.click(screen.getByRole('button', { name: 'Iniciar sesión' }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Correo o contraseña incorrectos',
     )
     expect(localStorage.getItem(STORAGE_KEY)).toBeNull()
-    expect(screen.getByRole('button', { name: 'Entrar' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Iniciar sesión' })).toBeEnabled()
   })
 
   it('muestra el detalle del backend ante un error de validación 422', async () => {
@@ -116,7 +119,7 @@ describe('LoginPage', () => {
     renderLogin(api)
 
     const user = await fillCredentials('ana@example.com', 'xxxxxx')
-    await user.click(screen.getByRole('button', { name: 'Entrar' }))
+    await user.click(screen.getByRole('button', { name: 'Iniciar sesión' }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'La contraseña es demasiado corta',
@@ -128,7 +131,7 @@ describe('LoginPage', () => {
     renderLogin(api)
 
     const user = await fillCredentials('  admin@helpdesk.dev  ', 'secreto123')
-    await user.click(screen.getByRole('button', { name: 'Entrar' }))
+    await user.click(screen.getByRole('button', { name: 'Iniciar sesión' }))
 
     expect(await screen.findByText('inicio')).toBeInTheDocument()
     expect(api.login).toHaveBeenCalledWith('admin@helpdesk.dev', 'secreto123')
@@ -154,7 +157,7 @@ describe('LoginPage', () => {
     renderLogin(api)
 
     const user = await fillCredentials('admin@helpdesk.dev', 'secreto123')
-    await user.click(screen.getByRole('button', { name: 'Entrar' }))
+    await user.click(screen.getByRole('button', { name: 'Iniciar sesión' }))
 
     const pending = screen.getByRole('button', { name: 'Entrando...' })
     expect(pending).toBeDisabled()
@@ -183,10 +186,10 @@ describe('LoginPage', () => {
     renderLogin(api)
 
     const user = await fillCredentials('ana@example.com', 'secreto123')
-    await user.click(screen.getByRole('button', { name: 'Entrar' }))
+    await user.click(screen.getByRole('button', { name: 'Iniciar sesión' }))
 
     await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Entrar' })).toBeEnabled(),
+      expect(screen.getByRole('button', { name: 'Iniciar sesión' })).toBeEnabled(),
     )
     expect(screen.getByRole('alert')).toHaveTextContent(
       'No se pudo iniciar sesión',

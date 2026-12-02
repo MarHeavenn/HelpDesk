@@ -241,10 +241,29 @@ export const strings = {
   },
   auth: {
     title: 'Iniciar sesión',
-    subtitle: 'Accede a tu espacio de soporte',
+    welcome: 'Bienvenido de nuevo',
+    subtitle: 'Ingresa tus credenciales para continuar.',
     email: 'Correo electrónico',
     password: 'Contraseña',
-    submit: 'Entrar',
+    submit: 'Iniciar sesión',
+    rememberMe: 'Recordarme',
+    forgotPassword: '¿Olvidaste tu contraseña?',
+    demoNotice: 'Prototipo de demostración',
+    panel: {
+      eyebrow: 'SOPORTE SIN FRICCIÓN',
+      titleLine1: 'Todo tu soporte.',
+      titleLine2: 'En un solo lugar.',
+      description:
+        'Centraliza solicitudes, mejora los tiempos de respuesta y ofrece una experiencia excepcional.',
+      benefits: [
+        'Gestión centralizada de tickets',
+        'Seguimiento de SLA en tiempo real',
+        'Asignaciones simples y transparentes',
+      ],
+      testimonial:
+        '“Ahora tenemos visibilidad total del soporte y nuestro equipo responde más rápido.”',
+      testimonialAuthor: 'Lucía Méndez · Operaciones',
+    },
     submitting: 'Entrando...',
     requiredEmail: 'Ingresa tu correo',
     invalidEmail: 'Ingresa un correo válido',
@@ -252,7 +271,7 @@ export const strings = {
     shortPassword: 'La contraseña debe tener al menos 6 caracteres',
     showPassword: 'Mostrar contraseña',
     hidePassword: 'Ocultar contraseña',
-    noAccount: '¿No tienes cuenta?',
+    noAccount: '¿Aún no tienes una cuenta?',
     createAccount: 'Crear cuenta',
     invalidCredentials: 'Correo o contraseña incorrectos',
     networkError:

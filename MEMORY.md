@@ -2,6 +2,7 @@
 - `hotfix/interfaz-sla-y-tecnicos` desde `main` (`e0198d3`): edición de los cuatro plazos de resolución de la política general; directorio con búsqueda y enlace a tickets por responsable. Suite frontend local 471/471, lint y build aprobados. Chrome con API simulada: una columna en ventana estrecha y 4/3 columnas en escritorio (SLA/técnicos). Sin despliegue.
 
 ## Estado actual (2026-11-30, HU-26 despliegue)
+- Pantalla de login rediseñada (`frontend/src/pages/LoginPage.tsx`, `components/auth/`, logo en `src/assets/logo.png` copiado desde `SaaS/imagenes`). Sigue usando la autenticación real de `AuthContext`; sin simulación. Tipos, lint, build y 468 tests verdes.
 - Rama `fix/HU-26-validacion-integral-y-despliegue-del-mvp` con `origin/develop`
   fusionado; se adopta la semilla existente (`scripts/seed_demo_identity.py`,
   `seed_demo_tickets.py`, `start_server.py`, migración 013, `HELPDESK_DEMO=1`)

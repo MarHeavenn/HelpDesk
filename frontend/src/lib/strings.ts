@@ -249,6 +249,9 @@ export const strings = {
     requiredEmail: 'Ingresa tu correo',
     invalidEmail: 'Ingresa un correo válido',
     requiredPassword: 'Ingresa tu contraseña',
+    shortPassword: 'La contraseña debe tener al menos 6 caracteres',
+    showPassword: 'Mostrar contraseña',
+    hidePassword: 'Ocultar contraseña',
     invalidCredentials: 'Correo o contraseña incorrectos',
     networkError:
       'No se pudo iniciar sesión. Revisa tu conexión e inténtalo de nuevo.',

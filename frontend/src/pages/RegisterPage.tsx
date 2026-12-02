@@ -1,6 +1,6 @@
 import { useId, useState, type FormEvent, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowRight, Mail, User } from 'lucide-react'
+import { ArrowRight, ChevronDown, Mail, User } from 'lucide-react'
 
 import { authApi } from '@/api/auth.api'
 import { ApiError } from '@/api/httpClient'
@@ -9,7 +9,12 @@ import PasswordInput from '@/components/auth/PasswordInput'
 import { authFieldIconClass, authInputClass } from '@/components/auth/authStyles'
 import logo from '@/assets/logo.png'
 import { strings } from '@/lib/strings'
-import type { RegisterErrors, RegisterFormValues, RegisterRequest } from '@/types/auth'
+import type {
+  RegisterErrors,
+  RegisterFormValues,
+  RegisterRequest,
+  RequestableRole,
+} from '@/types/auth'
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 // Mismas reglas que el servidor (RF-3); el backend siempre valida de nuevo.
@@ -19,8 +24,11 @@ const EMAIL_MAX_LENGTH = 254
 const PASSWORD_MIN_LENGTH = 8
 const PASSWORD_MAX_LENGTH = 128
 
-type RegisterField = keyof RegisterFormValues
+type RegisterField = 'name' | 'email' | 'password'
 const FIELD_ORDER: readonly RegisterField[] = ['name', 'email', 'password']
+
+const selectClass =
+  'h-[54px] w-full appearance-none rounded-xl border border-[#D5DBE8] bg-[#F5F7FB] pl-4 pr-10 text-[15px] text-[#0B1F6B] outline-none transition hover:border-[#A9BCEB] focus:border-[#1E50FF] focus:bg-white focus:shadow-[0_0_0_4px_rgba(30,80,255,0.15)] disabled:opacity-70'
 
 function validateField(field: RegisterField, values: RegisterFormValues): string | undefined {
   if (field === 'name') {
@@ -65,30 +73,43 @@ function RegisterShell({ children }: { children: ReactNode }) {
   )
 }
 
-/** Alta de cuenta de cliente (RF-1). Tras crearla, no inicia sesión. */
+/** Alta de cuenta (RF-1). Siempre crea un cliente; una solicitud de técnico queda pendiente. */
 export default function RegisterPage() {
   const nameId = useId()
   const emailId = useId()
+  const roleId = useId()
   const passwordId = useId()
   const nameErrorId = useId()
   const emailErrorId = useId()
   const passwordErrorId = useId()
   const passwordHelpId = useId()
+  const roleHelpId = useId()
 
-  const [values, setValues] = useState<RegisterFormValues>({ name: '', email: '', password: '' })
+  const [values, setValues] = useState<RegisterFormValues>({
+    name: '',
+    email: '',
+    password: '',
+    role: 'cliente',
+  })
   const [fieldErrors, setFieldErrors] = useState<RegisterErrors>({})
   const [formError, setFormError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
-  const [registered, setRegistered] = useState(false)
+  const [registeredRole, setRegisteredRole] = useState<RequestableRole | null>(null)
 
   const fieldIds: Record<RegisterField, string> = {
     name: nameId,
     email: emailId,
     password: passwordId,
   }
+
   function updateField(field: RegisterField, value: string) {
     setValues((current) => ({ ...current, [field]: value }))
     setFieldErrors((current) => (current[field] ? { ...current, [field]: undefined } : current))
+    setFormError(null)
+  }
+
+  function updateRole(role: RequestableRole) {
+    setValues((current) => ({ ...current, role }))
     setFormError(null)
   }
 
@@ -108,18 +129,17 @@ export default function RegisterPage() {
       return
     }
 
-    // El rol se fija en el cliente solo por contrato: el servidor solo acepta `cliente`.
     const request: RegisterRequest = {
       name: values.name.trim(),
       email: values.email.trim(),
       password: values.password,
-      role: 'cliente',
+      role: values.role,
     }
 
     setSubmitting(true)
     try {
       await authApi.register(request)
-      setRegistered(true)
+      setRegisteredRole(values.role)
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === 409) {
         setFieldErrors((current) => ({ ...current, email: strings.register.emailExists }))
@@ -153,13 +173,15 @@ export default function RegisterPage() {
             className="absolute inset-x-0 top-0 h-1.5 bg-gradient-to-r from-[#5CC8FF] via-[#1E50FF] to-[#0B1F6B]"
           />
 
-          {registered ? (
+          {registeredRole ? (
             <div className="space-y-6 text-center">
               <p
                 role="status"
                 className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800"
               >
-                {strings.register.successMessage}
+                {registeredRole === 'tecnico'
+                  ? strings.register.successTechnicianMessage
+                  : strings.register.successMessage}
               </p>
               <Link
                 to="/login"
@@ -238,6 +260,35 @@ export default function RegisterPage() {
               </div>
 
               <div className="mt-5">
+                <label htmlFor={roleId} className="block text-sm font-semibold text-[#0B1F6B]">
+                  {strings.register.role}
+                </label>
+                <div className="relative mt-2">
+                  <select
+                    id={roleId}
+                    name="role"
+                    disabled={submitting}
+                    aria-describedby={roleHelpId}
+                    value={values.role}
+                    onChange={(event) =>
+                      updateRole(event.target.value === 'tecnico' ? 'tecnico' : 'cliente')
+                    }
+                    className={selectClass}
+                  >
+                    <option value="cliente">{strings.register.roleClient}</option>
+                    <option value="tecnico">{strings.register.roleTechnician}</option>
+                  </select>
+                  <ChevronDown
+                    aria-hidden="true"
+                    className="pointer-events-none absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6B7690]"
+                  />
+                </div>
+                <p id={roleHelpId} className="mt-1.5 text-xs text-[#6B7690]">
+                  {strings.register.roleNote}
+                </p>
+              </div>
+
+              <div className="mt-5">
                 <label htmlFor={passwordId} className="block text-sm font-semibold text-[#0B1F6B]">
                   {strings.auth.password}
                 </label>
@@ -264,10 +315,6 @@ export default function RegisterPage() {
                   </p>
                 )}
               </div>
-
-              <p className="mt-5 rounded-xl bg-[#EAF0FF] px-4 py-2.5 text-xs text-[#0B1F6B]">
-                {strings.register.roleNote}
-              </p>
 
               <button
                 type="submit"

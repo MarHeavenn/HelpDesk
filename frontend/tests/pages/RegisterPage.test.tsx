@@ -63,6 +63,8 @@ describe('RegisterPage', () => {
       name: 'Ana Torres',
       email: 'ana@example.com',
       role: 'cliente',
+      requested_role: null,
+      role_request_status: 'ninguna',
     })
     renderRegister()
 
@@ -82,6 +84,32 @@ describe('RegisterPage', () => {
       'href',
       '/login',
     )
+  })
+
+  it('envía la solicitud de técnico y avisa de que queda pendiente', async () => {
+    const register = vi.spyOn(authApi, 'register').mockResolvedValue({
+      id: 'u10',
+      name: 'Ana Torres',
+      email: 'ana@example.com',
+      role: 'cliente',
+      requested_role: 'tecnico',
+      role_request_status: 'pendiente',
+    })
+    renderRegister()
+
+    const user = await fillForm('Ana Torres', 'ana@example.com', 'Secreto123')
+    await user.selectOptions(screen.getByLabelText(/rol solicitado/i), 'tecnico')
+    await user.click(screen.getByRole('button', { name: 'Crear cuenta' }))
+
+    expect(
+      await screen.findByText(/Tu solicitud de Técnico queda pendiente/),
+    ).toBeInTheDocument()
+    expect(register).toHaveBeenCalledWith({
+      name: 'Ana Torres',
+      email: 'ana@example.com',
+      password: 'Secreto123',
+      role: 'tecnico',
+    })
   })
 
   it('muestra el aviso de correo duplicado bajo el campo de correo', async () => {

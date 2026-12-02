@@ -84,6 +84,10 @@ class User:
     # Fecha de alta de la cuenta (HU-19, RF-141): ordena las administradoras
     # de una empresa. Se genera en el sistema y no es editable.
     created_at: datetime = field(default_factory=_utc_now)
+    # Solicitud de rol del autorregistro (RF-2): la cuenta siempre es cliente
+    # y `requested_role` queda pendiente de aprobacion.
+    requested_role: Optional[str] = None
+    role_request_status: str = "ninguna"
 
 
 @dataclass

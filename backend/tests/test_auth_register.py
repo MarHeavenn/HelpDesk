@@ -56,7 +56,14 @@ def test_register_valid_client_returns_201_without_password_or_hash():
     assert "password" not in body
     assert "password_hash" not in body
     assert "hash" not in "".join(body.keys()).lower()
-    assert set(body.keys()) == {"id", "name", "email", "role"}
+    assert set(body.keys()) == {
+        "id",
+        "name",
+        "email",
+        "role",
+        "requested_role",
+        "role_request_status",
+    }
 
 
 # --- RF-3: matriz de validacion -> 422 sin crear usuario ---

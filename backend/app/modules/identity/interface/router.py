@@ -31,6 +31,7 @@ from app.modules.identity.interface.schemas import (
     LoginRequest,
     MeResponse,
     RegisterRequest,
+    RegisteredUserResponse,
     UserResponse,
     AcceptInvitationRequest,
 )
@@ -55,9 +56,9 @@ SESSION_COOKIE_SECURE = (
 )
 
 
-@router.post("/register", response_model=UserResponse, status_code=201)
-def register_endpoint(payload: RegisterRequest) -> UserResponse:
-    """Registra un cliente (201) o rechaza con 422/409."""
+@router.post("/register", response_model=RegisteredUserResponse, status_code=201)
+def register_endpoint(payload: RegisterRequest) -> RegisteredUserResponse:
+    """Registra una cuenta de cliente con su solicitud de rol (201) o rechaza con 422/409."""
     try:
         user = register_user(
             name=payload.name,
@@ -70,8 +71,13 @@ def register_endpoint(payload: RegisterRequest) -> UserResponse:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except EmailAlreadyExistsError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
-    return UserResponse(
-        id=user.id, name=user.name, email=user.email, role=user.role
+    return RegisteredUserResponse(
+        id=user.id,
+        name=user.name,
+        email=user.email,
+        role=user.role,
+        requested_role=user.requested_role,
+        role_request_status=user.role_request_status,
     )
 
 

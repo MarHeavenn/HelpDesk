@@ -3,8 +3,8 @@ import { Link, useNavigate } from 'react-router-dom'
 import { ArrowRight, Check, Eye, EyeOff, ShieldCheck } from 'lucide-react'
 
 import { ApiError } from '@/api/httpClient'
-import LoginBackground from '@/components/auth/LoginBackground'
 import logo from '@/assets/logo.png'
+import fondoHelpdesk from '@/assets/fondo-helpdesk.png'
 import { useAuth } from '@/context/AuthContext'
 import { firstAllowedRoute } from '@/lib/permissions'
 import { strings } from '@/lib/strings'
@@ -111,10 +111,11 @@ export default function LoginPage() {
   const panel = strings.auth.panel
 
   return (
-    <main className="flex min-h-screen w-full">
-      <aside className="relative hidden overflow-hidden bg-[#020B2D] text-white min-[900px]:flex min-[900px]:w-[46%] min-[900px]:flex-col min-[900px]:justify-between min-[900px]:px-[52px] min-[900px]:py-10">
-        <LoginBackground className="absolute inset-0 z-0" />
-
+    <main
+      className="flex min-h-screen w-full bg-cover bg-center bg-no-repeat"
+      style={{ backgroundImage: `url(${fondoHelpdesk})` }}
+    >
+      <aside className="relative hidden overflow-hidden text-white min-[900px]:flex min-[900px]:w-[46%] min-[900px]:flex-col min-[900px]:justify-between min-[900px]:px-[52px] min-[900px]:py-10">
         <div className="relative z-10 flex items-center gap-3">
           <img src={logo} alt="HelpDesk" className="h-10 w-auto" />
           <span className="text-lg font-bold">
@@ -151,7 +152,7 @@ export default function LoginPage() {
         </figure>
       </aside>
 
-      <section className="flex flex-1 flex-col items-center justify-center bg-[#FAFAFC] px-6 py-10">
+      <section className="flex flex-1 flex-col items-center justify-center bg-[#FAFAFC]/85 px-6 py-10 backdrop-blur-sm">
         <img
           src={logo}
           alt=""

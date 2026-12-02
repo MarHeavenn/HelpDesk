@@ -80,7 +80,7 @@ export default function AppShell({
 
   return (
     <div
-      className="min-h-screen bg-slate-50 bg-cover bg-fixed bg-center bg-no-repeat"
+      className="helpdesk-app min-h-screen bg-slate-50 bg-cover bg-fixed bg-center bg-no-repeat"
       style={{ backgroundImage: `url(${fondoHelpdesk})` }}
     >
       <a

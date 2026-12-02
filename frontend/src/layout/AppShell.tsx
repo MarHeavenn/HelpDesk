@@ -10,6 +10,7 @@ import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { X } from 'lucide-react'
 
 import type { NotificationsApi } from '@/api/notifications.api'
+import fondoHelpdesk from '@/assets/fondo-helpdesk.png'
 import { useAuth } from '@/context/AuthContext'
 import { strings } from '@/lib/strings'
 import MobileSidebar from '@/layout/MobileSidebar'
@@ -78,7 +79,10 @@ export default function AppShell({
   }
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div
+      className="min-h-screen bg-slate-50 bg-cover bg-fixed bg-center bg-no-repeat"
+      style={{ backgroundImage: `url(${fondoHelpdesk})` }}
+    >
       <a
         href="#contenido-principal"
         className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-white focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-primary focus:shadow"
@@ -110,7 +114,7 @@ export default function AppShell({
 
           <main
             id="contenido-principal"
-            className="flex-1 px-4 py-6 sm:px-6 lg:px-8"
+            className="flex-1 bg-slate-50/85 px-4 py-6 backdrop-blur-[2px] sm:px-6 lg:px-8"
           >
             <div className="mx-auto w-full max-w-7xl">
               {status === 'error' ? (

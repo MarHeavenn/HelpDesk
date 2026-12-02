@@ -114,7 +114,7 @@ export default function AppShell({
 
           <main
             id="contenido-principal"
-            className="flex-1 bg-slate-50/85 px-4 py-6 backdrop-blur-[2px] sm:px-6 lg:px-8"
+            className="flex-1 px-4 py-6 backdrop-blur-[3px] sm:px-6 lg:px-8"
           >
             <div className="mx-auto w-full max-w-7xl">
               {status === 'error' ? (

@@ -40,6 +40,14 @@ describe('dashboard.api', () => {
     expect(http).toHaveBeenCalledWith('/api/tickets/requiring-attention')
   })
 
+  it('devuelve lista vacía si la cuenta no tiene empresa (404 de atención)', async () => {
+    const http = vi.fn(async () => {
+      throw new ApiError(404, 'ticket not found')
+    }) as unknown as RequestFn
+
+    await expect(createDashboardApi(http).getAttention()).resolves.toEqual([])
+  })
+
   it('propaga el 401 tipado del cliente HTTP', async () => {
     const error = new ApiError(401, 'not authenticated')
     const http = requestMock()

@@ -97,17 +97,17 @@ export default function MobileSidebar({
         role="dialog"
         aria-modal="true"
         aria-label={strings.shell.navigationMenu}
-        className="absolute inset-y-0 left-0 flex w-72 max-w-[85%] flex-col bg-white shadow-xl"
+        className="absolute inset-y-0 left-0 flex w-72 max-w-[85%] flex-col bg-[#0a1a4d]/95 shadow-xl backdrop-blur-md"
       >
-        <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
-          <p className="text-sm font-semibold text-slate-900">
+        <div className="flex items-center justify-between border-b border-white/10 px-4 py-3">
+          <p className="text-sm font-semibold text-white">
             {strings.shell.navigationMenu}
           </p>
           <button
             type="button"
             aria-label={strings.shell.closeMenu}
             onClick={onClose}
-            className="rounded-lg p-1.5 text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+            className="rounded-lg p-1.5 text-slate-300 transition hover:bg-white/10 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
           >
             <X className="h-5 w-5" aria-hidden="true" />
           </button>

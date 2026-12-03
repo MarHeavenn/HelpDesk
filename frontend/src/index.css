@@ -15,3 +15,52 @@ body,
 body {
   @apply bg-slate-50 text-slate-900 antialiased;
 }
+
+/* Tema del área autenticada: texto claro y superficies azul marino sobre el fondo. */
+.helpdesk-app {
+  color: #e6ecff;
+}
+
+.helpdesk-app [class~='bg-white'],
+.helpdesk-app [class~='bg-white/90'] {
+  background-color: rgb(9 27 96 / 0.72);
+}
+
+.helpdesk-app [class~='bg-slate-50'],
+.helpdesk-app [class~='bg-slate-100'] {
+  background-color: rgb(20 45 120 / 0.55);
+}
+
+.helpdesk-app [class~='hover:bg-slate-50']:hover,
+.helpdesk-app [class~='hover:bg-slate-100']:hover {
+  background-color: rgb(59 100 230 / 0.28);
+}
+
+.helpdesk-app [class~='border-slate-200'],
+.helpdesk-app [class~='border-slate-300'],
+.helpdesk-app [class~='divide-slate-200'] {
+  border-color: rgb(120 160 255 / 0.28);
+}
+
+.helpdesk-app [class~='text-slate-900'],
+.helpdesk-app [class~='text-slate-800'] {
+  color: #f2f5ff;
+}
+
+.helpdesk-app [class~='text-slate-700'] {
+  color: #dce4ff;
+}
+
+.helpdesk-app [class~='text-slate-600'],
+.helpdesk-app [class~='text-slate-500'] {
+  color: #a9b8e6;
+}
+
+.helpdesk-app [class~='text-slate-400'] {
+  color: #7f90c4;
+}
+
+.helpdesk-app [class~='shadow-sm'],
+.helpdesk-app [class~='shadow'] {
+  box-shadow: 0 10px 30px rgb(2 11 45 / 0.45);
+}

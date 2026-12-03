@@ -225,3 +225,4 @@
 - Pendientes: B.II–E, sesiones, HU-17 persistente, CP-13/14/16, HU-16, smoke HU-15,
   visual HU-21/24 y Render. Graphify sin SQL/HTML; no mutaciones/seed adelantados.
 - No borrar `helpdesk_hu16_validation_20261117` sin autorización; no guardar secretos ni afirmar pruebas/despliegues no ejecutados.
+- UI autenticada (rama `feature/login-fondo-helpdesk`): fondo `fondo-helpdesk.png` + logo en barra lateral y panel móvil, ambos con tema azul translúcido; login/registro sin cambios. 479 pruebas verdes.
